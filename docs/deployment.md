@@ -31,7 +31,7 @@ The core profile needs nothing else:
 ```bash
 uv sync --frozen
 uv run featureops demo run --reset
-uv run featureops serve --clock-at 2026-02-23T07:00:00Z   # demo data is dated; serve at the demo's "now"
+uv run featureops serve --clock-at 2026-03-02T07:00:00Z   # demo data is dated; serve at the demo's "now"
 ```
 
 To build a package without uploading it anywhere:

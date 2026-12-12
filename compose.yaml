@@ -34,7 +34,7 @@ services:
     <<: *hardening
     # The demo data is synthetic and dated; serve at the demo's simulated "now" so
     # its features are fresh. Drop --clock-at for a workspace fed with current data.
-    command: ["serve", "--host", "0.0.0.0", "--clock-at", "2026-02-23T07:00:00Z"]
+    command: ["serve", "--host", "0.0.0.0", "--clock-at", "2026-03-02T07:00:00Z"]
     environment:
       FEATUREOPS_API_TOKEN: ${FEATUREOPS_API_TOKEN:?set FEATUREOPS_API_TOKEN (see the header of compose.yaml)}
     ports: ["127.0.0.1:8765:8765"]

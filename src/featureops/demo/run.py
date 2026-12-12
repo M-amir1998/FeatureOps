@@ -322,6 +322,9 @@ def run_demo(
 
     # ---- week 3 (drift starts on day 49): refresh pipeline with monitoring
     summary["monitoring"] = _monitoring_stage(p, data, sc, ds.dataset_id, g1, t0, log)
+    # The demo runs on a simulated clock; serving at real "now" would see stale
+    # features, and serving before the last generation's as_of is time travel.
+    summary["serve_clock_at"] = iso(p.clock.now())
 
     out = p.ws.results_dir / "demo"
     out.mkdir(parents=True, exist_ok=True)
@@ -329,6 +332,7 @@ def run_demo(
         json.dumps(json.loads(canonical_json(summary)), indent=2), encoding="utf-8"
     )
     log(f"[done] summary -> {p.ws.rel(out / 'summary.json')} (workspace-relative)")
+    log(f"[serve] uv run featureops serve --clock-at {summary['serve_clock_at']}")
     summary["_platform"] = p
     return summary
 

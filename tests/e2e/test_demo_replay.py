@@ -18,6 +18,9 @@ from featureops.config import default_config
 from featureops.demo.generator import DriftConfig, ScenarioConfig
 from featureops.demo.run import MARKER, run_demo
 from featureops.errors import ConflictError, InvalidInputError
+from featureops.platform import Platform
+from featureops.serving.predictor import PredictionService
+from featureops.timeutil import FixedClock, parse_utc
 
 REPO = Path(__file__).resolve().parents[2]
 SMALL = ScenarioConfig(n_customers=250, days=56, drift=DriftConfig(start_day=49))
@@ -53,6 +56,10 @@ def test_demo_end_to_end_and_replay(tmp_path: Path) -> None:
     cfg = default_config(tmp_path / "a", REPO / "feature_repo")
     a = run_demo(cfg, scenario=SMALL, log=lambda _: None)
     a.pop("_platform")
+    # the clock the demo prints for `featureops serve --clock-at` must actually serve
+    clock = FixedClock(parse_utc(str(a["serve_clock_at"]), field="serve_clock_at"))
+    served = PredictionService(Platform(cfg, clock=clock)).predict([["c00001"]])
+    assert served.bundle_id == a["model_b1"]["bundle_id"]
     b: dict[str, object] = _run_in_subprocess(tmp_path / "b")
     assert a["dataset"]["audit"]["passed"]
     assert all(not c["audit_passed"] for c in a["negative_controls"].values())
