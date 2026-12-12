@@ -11,7 +11,7 @@ A CPU-first MLOps feature platform:
 It runs on one laptop without services, GPUs or cloud accounts. **All data in
 this repository is synthetic.**
 
-> **Status:** development version `0.1.0.dev0`. Everything below is tested
+> **Status:** version `0.1.0`. Everything below is tested
 > locally on Windows 11 unless marked otherwise. Linux is untested. The
 > Jenkinsfile, Dockerfile and compose file are written but have never been
 > run. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the per-milestone

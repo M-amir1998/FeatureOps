@@ -1,6 +1,6 @@
 [project]
 name = "featureops"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "CPU-first MLOps feature platform with point-in-time correct training datasets, online/offline feature stores, versioned pipelines, feature monitoring and model lineage."
 readme = "README.md"
 license = "MIT"

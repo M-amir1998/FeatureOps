@@ -5,6 +5,8 @@ tested behavior only.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 - Project bootstrap: uv-locked Python 3.12 environment, package skeleton,
   validated YAML config, UTC/duration utilities, canonical hashing, workspace

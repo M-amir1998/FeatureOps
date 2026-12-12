@@ -207,9 +207,9 @@ control stays `ok`.
 ### 16. What happens if the process dies mid-write?
 
 **Answer.** Every write follows the same pattern: stage, verify, then publish
-by compare-and-set. A failure matrix kills the process at 10 failpoints and
-checks that recovery converges to the identities of a clean run, with no
-leftovers.
+by compare-and-set. A failure matrix raises an error at 10 failpoints
+in-process and kills a subprocess at 7 of them. Each time it checks that
+recovery converges to the identities of a clean run, with no leftovers.
 
 **Docs and tests.** [reliability.md](reliability.md),
 `tests/reliability/test_failure_matrix.py`.
