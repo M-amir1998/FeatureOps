@@ -54,6 +54,8 @@ ignore = ["S101", "S608", "RUF012", "B008", "S311", "S105"]
 "tests/**" = ["S", "B017"]
 "benchmarks/**" = ["S"]
 "scripts/**" = ["S"]
+# fixed argv lists (git, powershell, this interpreter); never a shell or user input
+"src/featureops/bench/**" = ["S603", "S607"]
 
 [tool.mypy]
 python_version = "3.12"

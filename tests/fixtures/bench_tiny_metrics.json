@@ -1,0 +1,285 @@
+{
+ "tiny": {
+  "as_of": "2026-02-06T00:00:00.000000Z",
+  "bench_config": {
+   "concurrency": [
+    1,
+    4,
+    8
+   ],
+   "extra": {},
+   "http": true,
+   "http_requests": 300,
+   "lookup_samples": 1000,
+   "oracle_sample": 300,
+   "profile": "tiny",
+   "repeats": 1,
+   "seed": 20261212,
+   "small_batch": 2000
+  },
+  "data": {
+   "events_generated": 7052,
+   "features": 13,
+   "generate_seconds": 0.7282,
+   "ingest_batches": 32,
+   "ingest_seconds_total": 8.7176,
+   "observations": 1313,
+   "snapshot_files": 34,
+   "snapshot_rows": 7038,
+   "snapshots": 32,
+   "source_bytes_on_disk": 392656
+  },
+  "http": {
+   "endpoints": {
+    "features_retrieve": [
+     {
+      "concurrency": 1,
+      "errors": 0,
+      "max_ms": 102.397,
+      "mean_ms": 32.731,
+      "n": 300,
+      "p50_ms": 31.758,
+      "p95_ms": 47.944,
+      "p99_ms": 57.091,
+      "throughput_rps": 30.5
+     },
+     {
+      "concurrency": 4,
+      "errors": 0,
+      "max_ms": 126.871,
+      "mean_ms": 50.385,
+      "n": 300,
+      "p50_ms": 49.356,
+      "p95_ms": 81.476,
+      "p99_ms": 95.015,
+      "throughput_rps": 74.8
+     },
+     {
+      "concurrency": 8,
+      "errors": 0,
+      "max_ms": 171.519,
+      "mean_ms": 89.474,
+      "n": 296,
+      "p50_ms": 87.721,
+      "p95_ms": 131.13,
+      "p99_ms": 158.209,
+      "throughput_rps": 86.2
+     }
+    ],
+    "predict": [
+     {
+      "concurrency": 1,
+      "errors": 0,
+      "max_ms": 191.13,
+      "mean_ms": 68.453,
+      "n": 300,
+      "p50_ms": 65.798,
+      "p95_ms": 102.27,
+      "p99_ms": 123.352,
+      "throughput_rps": 14.6
+     },
+     {
+      "concurrency": 4,
+      "errors": 0,
+      "max_ms": 470.523,
+      "mean_ms": 195.443,
+      "n": 300,
+      "p50_ms": 184.697,
+      "p95_ms": 341.875,
+      "p99_ms": 412.836,
+      "throughput_rps": 20.3
+     },
+     {
+      "concurrency": 8,
+      "errors": 0,
+      "max_ms": 1838.058,
+      "mean_ms": 386.996,
+      "n": 296,
+      "p50_ms": 323.367,
+      "p95_ms": 883.38,
+      "p99_ms": 1557.973,
+      "throughput_rps": 19.7
+     }
+    ]
+   },
+   "transport": "HTTP/1.1 over loopback 127.0.0.1"
+  },
+  "materialization": {
+   "initial": {
+    "rows": 199,
+    "rows_per_s": 163.5,
+    "seconds": 1.2173
+   },
+   "interrupted_write": {
+    "crashed": true,
+    "retry_rows": 199,
+    "retry_seconds": 2.769,
+    "retry_status": "published",
+    "staging_generations_after_crash": 1
+   },
+   "parity": {
+    "entities": 199,
+    "mismatches": 0,
+    "seconds": 0.4163,
+    "values": 2587
+   },
+   "replay": {
+    "seconds": 0.0588,
+    "status": "already_published"
+   }
+  },
+  "ml_lifecycle": {
+   "dataset_rows": 1071,
+   "gates_passed": true,
+   "leakage_audit_passed": true,
+   "promoted": true,
+   "seconds": {
+    "bundle": 0.0471,
+    "dataset_build": 1.4595,
+    "promote": 0.0705,
+    "release_gates": 0.6168,
+    "train_all_candidates": 1.1913
+   },
+   "selected_model": "logreg_a1",
+   "splits": {
+    "test": {
+     "max_prediction_time": "2026-02-02T18:00:00.000000Z",
+     "min_prediction_time": "2026-01-29T18:00:00.000000Z",
+     "positives": 25,
+     "prevalence": 0.08992805755395683,
+     "rows": 278
+    },
+    "train": {
+     "max_prediction_time": "2026-01-22T18:00:00.000000Z",
+     "min_prediction_time": "2026-01-12T18:00:00.000000Z",
+     "positives": 71,
+     "prevalence": 0.1056547619047619,
+     "rows": 672
+    },
+    "validation": {
+     "max_prediction_time": "2026-01-26T18:00:00.000000Z",
+     "min_prediction_time": "2026-01-25T18:00:00.000000Z",
+     "positives": 9,
+     "prevalence": 0.0743801652892562,
+     "rows": 121
+    }
+   },
+   "test": {
+    "brier": 0.0921541263570762,
+    "f1": 0.24761904761904763,
+    "n": 278,
+    "pr_auc": 0.1796026309716459,
+    "prevalence": 0.08992805755395683,
+    "roc_auc": 0.6934387351778657
+   },
+   "test_dummy_baseline": {
+    "brier": 0.0820883312482667,
+    "f1": 0.0,
+    "n": 278,
+    "pr_auc": 0.08992805755395683,
+    "prevalence": 0.08992805755395683,
+    "roc_auc": 0.5
+   },
+   "test_inference_seconds": 0.016
+  },
+  "offline": {
+   "observation_batch_size": 50000,
+   "observation_scaling": [
+    {
+     "fraction": 0.25,
+     "rows": 328,
+     "seconds": 0.376
+    },
+    {
+     "fraction": 0.5,
+     "rows": 656,
+     "seconds": 0.3873
+    },
+    {
+     "fraction": 1.0,
+     "rows": 1313,
+     "seconds": 0.5868
+    }
+   ],
+   "observations": 1313,
+   "retrieval": {
+    "max_s": 0.5868,
+    "median_s": 0.5868,
+    "min_s": 0.5868,
+    "repeats": 1,
+    "rows": 1313,
+    "rows_per_s_median": 2237.6,
+    "seconds": [
+     0.5868
+    ]
+   }
+  },
+  "online_lookup": {
+   "batch_100": {
+    "max_ms": 18.492,
+    "mean_ms": 9.437,
+    "n": 100,
+    "p50_ms": 9.463,
+    "p95_ms": 13.481,
+    "p99_ms": 16.496
+   },
+   "keys_available": 199,
+   "single_key": {
+    "max_ms": 28.548,
+    "mean_ms": 7.381,
+    "n": 1000,
+    "p50_ms": 6.775,
+    "p95_ms": 13.339,
+    "p99_ms": 20.138
+   }
+  },
+  "peak_rss_mib": null,
+  "point_in_time": {
+   "leaky_join_audit": {
+    "passed": false,
+    "rows_with_future_events": 291,
+    "rows_with_unavailable_events": 291,
+    "rows_without_history": 3
+   },
+   "leaky_join_rows_disagreeing_with_oracle": 297,
+   "observations": 300,
+   "sql_audit": {
+    "passed": true,
+    "rows_with_future_events": 0,
+    "rows_with_unavailable_events": 0,
+    "rows_without_history": 36
+   },
+   "sql_vs_oracle_mismatches": 0,
+   "values_compared": 3900
+  },
+  "prediction": {
+   "batch_100": {
+    "max_ms": 149.909,
+    "mean_ms": 67.646,
+    "n": 50,
+    "p50_ms": 68.242,
+    "p95_ms": 87.892,
+    "p99_ms": 139.794
+   },
+   "single": {
+    "max_ms": 133.306,
+    "mean_ms": 59.028,
+    "n": 500,
+    "p50_ms": 57.795,
+    "p95_ms": 80.999,
+    "p99_ms": 107.341
+   },
+   "warm": true
+  },
+  "profile": "tiny",
+  "profile_wall_seconds": 138.58,
+  "scenario": {
+   "days": 30,
+   "n_customers": 200,
+   "obs_fraction": 0.3,
+   "seed": 20261212
+  },
+  "synthetic_data": true,
+  "workspace_bytes": 1090333
+ }
+}

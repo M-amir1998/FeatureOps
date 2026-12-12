@@ -76,6 +76,7 @@ def doctor(config: Path | None = ConfigOpt, as_json: bool = JsonOpt) -> None:
 
 def _register_subcommands() -> None:
     from featureops.cli import (  # noqa: F401
+        bench_cmds,
         model_cmds,
         monitor_cmds,
         online_cmds,
