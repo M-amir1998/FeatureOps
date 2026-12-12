@@ -60,6 +60,17 @@ tested behavior only.
   charts. First committed run (small, medium; 3 repeats) in
   `results/bench/`, method and findings in docs/benchmarks.md.
 
+- CI and deployment profiles: `scripts/ci.py` runs the CI stages locally
+  (toolchain, format, lint, typecheck, core and integration tests, demo,
+  demo invariant gates, packaging smoke with the demo run from the installed
+  wheel, secret/dependency/licence scan; optional service, Airflow,
+  benchmark, image and docs stages, reporting SKIP when unavailable). A
+  declarative Jenkinsfile calls the same stages (written, not run on a
+  controller). Non-root multi-stage Dockerfile and compose `core` and
+  `monitoring` (Prometheus) profiles with loopback-only ports, read-only root
+  filesystem and resource caps (written, not built). docs/deployment.md.
+- `scripts/precommit_check.py --all` scans every tracked file.
+
 ### Security
 - The API body limit only checked `Content-Length`; a chunked body bypassed
   it. It now uses FastAPI's byte-counting `max_body_size`.

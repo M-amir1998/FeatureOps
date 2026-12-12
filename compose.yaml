@@ -1,0 +1,69 @@
+# FeatureOps local deployment profiles (optional: the core needs no Docker).
+#
+# Status: written, NOT started. The Docker daemon was not running on the dev host.
+#
+#   export FEATUREOPS_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+#   docker compose --profile core build
+#   docker compose --profile core run --rm api demo run    # build the demo workspace in the volume
+#   docker compose --profile core up -d                    # API on 127.0.0.1:8765
+#   docker compose --profile core --profile monitoring up -d   # plus Prometheus on 127.0.0.1:9090
+#
+# Stop, keeping all data:  docker compose --profile core --profile monitoring stop
+# Remove containers, keep the data volumes:  docker compose --profile core --profile monitoring down
+# DESTRUCTIVE, never routine: `docker compose down -v` deletes the volumes, i.e. the
+# whole workspace (registry, snapshots, models, online store) and Prometheus data.
+#
+# Run one small service set at a time on a 16 GB laptop. Profiles for Redis,
+# MLflow and Airflow come with their adapters (docs/roadmap.md): a service that
+# nothing uses is not added.
+
+name: featureops
+
+x-hardening: &hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  tmpfs: ["/tmp:size=256m"]
+  restart: "no"
+
+services:
+  api:
+    profiles: [core]
+    build: .
+    image: featureops:local
+    <<: *hardening
+    # The demo data is synthetic and dated; serve at the demo's simulated "now" so
+    # its features are fresh. Drop --clock-at for a workspace fed with current data.
+    command: ["serve", "--host", "0.0.0.0", "--clock-at", "2026-02-23T07:00:00Z"]
+    environment:
+      FEATUREOPS_API_TOKEN: ${FEATUREOPS_API_TOKEN:?set FEATUREOPS_API_TOKEN (see the header of compose.yaml)}
+    ports: ["127.0.0.1:8765:8765"]
+    volumes: ["featureops-data:/data"]
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    <<: *hardening
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    secrets: [featureops_api_token]
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+
+secrets:
+  featureops_api_token:
+    environment: FEATUREOPS_API_TOKEN
+
+volumes:
+  featureops-data:
+  prometheus-data:

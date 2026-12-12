@@ -33,6 +33,9 @@ workspaces/
 results/**/raw/
 results/**/*.log
 
+# Local CI / Jenkins reports (archived by Jenkins, never committed)
+reports/
+
 # Secrets / local env
 .env
 .env.*

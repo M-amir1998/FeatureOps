@@ -1,0 +1,21 @@
+# Container profile (Dockerfile / compose.yaml). Absolute paths inside the image;
+# the workspace lives in the /data volume, the feature repo is baked in read-only.
+root: /data/workspace
+feature_repo: /app/feature_repo
+seed: 20261212
+duckdb:
+  memory_limit: 1GB
+  threads: 2
+limits:
+  observation_batch_size: 50000
+  online_write_batch: 5000
+  online_read_max_keys: 1000
+  max_request_entities: 500
+  data_budget_gib: 2
+  max_storage_gib: 5
+  min_free_disk_gib: 20
+serving:
+  host: 127.0.0.1
+  port: 8765
+  auth_token_env: FEATUREOPS_API_TOKEN
+  stale_policy: reject

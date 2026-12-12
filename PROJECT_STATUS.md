@@ -19,7 +19,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | 13. MLflow / metadata adapters | roadmap | not implemented; one-way export design (registry stays authoritative) in docs/roadmap.md |
 | 14. Airflow DAG adapter | roadmap | not implemented; CLI-wrapping DAG design and import/scheduler test plan in docs/roadmap.md |
 | 15. Benchmarks | tested locally | `featureops bench run`: small and medium profiles measured (3 repeats, synthetic) at commit `1e41976` on a clean tree; SQL vs oracle 0/3,900 mismatches, leaky join 299/300 future rows, parity 0 mismatches, loopback HTTP p50/p99 and req/s at 1/4/8 clients, peak RSS; large profile (about 500k events, estimated) not run because free disk was below 20 GiB. Results in `results/bench/bench_20261212T151232Z/`, method in docs/benchmarks.md |
-| 16. Jenkinsfile + deployment profiles | planned | |
+| 16. Jenkinsfile + deployment profiles | local CI tested locally; Jenkinsfile, Dockerfile and compose written, not executed | `scripts/ci.py` runs 10 required and 5 optional stages; on 2026-12-12 (Windows, stage-by-stage invocations on the M16 tree) all required stages passed, `bench` and `docs` passed, `services`/`airflow` SKIP (no adapter), `image` SKIP (no Docker daemon). The package stage installs the wheel with locked versions into a clean venv and runs the demo from it. Jenkinsfile: each stage calls `scripts/ci.py --stage <name>` (unit test keeps them in step); never run on a Jenkins controller or on Linux. Dockerfile (non-root, multi-stage) and compose `core`/`monitoring` profiles: not built or started; statically checked. `serve` on an empty workspace answers `/healthz` 200 and `/readyz` 503. See docs/deployment.md |
 | 17. Docs + README visuals | planned | |
 | 18. Release readiness | planned | |
 
@@ -28,16 +28,22 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 - Windows 11, Intel i5-1335U (12 logical CPUs), 15.6 GB RAM, no GPU.
 - Python 3.12.13 (uv-managed, isolated venv), uv 0.11.
 - Free disk on system volume at bootstrap: ~22 GiB (warning threshold 20 GiB) — demo data kept small.
-- Free disk at M15 (2026-12-12): 19.7 GiB, below the 20 GiB warning threshold; large benchmark profile skipped, nothing outside the project deleted.
+- Free disk at M15 (2026-12-12): 19.7 GiB, at M16 18.9 GiB (below the 20 GiB warning threshold); large benchmark profile skipped, nothing outside the project deleted. Project-owned usage is small (`.featureops` 15 MB, pytest temp 62 MB).
 - Background CPU load from other applications: 50-70% during M11 tests and the M15 benchmark run (recorded in the benchmark manifest).
 - Docker installed, daemon not running; no Redis/PostgreSQL/Airflow/MLflow services used.
+
+## Security and dependency scans (2026-12-12, local CI `scan` stage)
+
+- Tracked-file scan (`scripts/precommit_check.py --all`): no forbidden file types, oversized files, private paths or credential patterns.
+- pip-audit (fetched with `uvx`) over the 32 locked runtime packages: no known vulnerabilities.
+- Gitleaks: not installed on the dev host, so not run.
+- Licence inventory of runtime dependencies: all permissive (MIT, BSD, Apache-2.0, ISC, PSF, 0BSD/Zlib/CC0 in numpy); no strong copyleft.
+- Scans do not guarantee security; see the threat model (M17).
 
 ## Last validated commands
 
 ```
-uv run ruff format --check src tests scripts
-uv run ruff check src tests scripts
-uv run mypy
-uv run pytest -q
+uv run python scripts/ci.py --list
+uv run python scripts/ci.py --stage <name>   # each stage passed or skipped as described in row 16
 uv run featureops doctor
 ```

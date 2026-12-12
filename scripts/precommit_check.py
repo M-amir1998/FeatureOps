@@ -1,5 +1,7 @@
 """Pre-commit safety checks on *staged* files (run before every commit).
 
+``--all`` scans every tracked file instead (the CI ``scan`` stage).
+
 Checks: forbidden file types, size limits, private host paths, the local OS
 username/home directory, and common credential patterns. No private literals
 are stored in this file; host-specific values are discovered at runtime.
@@ -29,6 +31,9 @@ FORBIDDEN_SUFFIXES = {
     ".pem",
     ".key",
 }
+# Account names of CI/service users: too generic to treat as private (a
+# Jenkins agent usually runs as ``jenkins``, which every doc mentions).
+SERVICE_ACCOUNTS = {"jenkins", "runner", "root", "build", "docker", "ubuntu", "admin", "user"}
 GENERIC_PATTERNS = [
     re.compile(r"[A-Za-z]:\\\\?Users\\\\?[A-Za-z0-9._-]+"),
     re.compile(r"/home/[a-z_][a-z0-9_-]+/"),
@@ -41,12 +46,15 @@ GENERIC_PATTERNS = [
 
 
 def staged_files() -> list[str]:
-    out = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    return _git_lines("diff", "--cached", "--name-only", "--diff-filter=ACMR")
+
+
+def tracked_files() -> list[str]:
+    return _git_lines("ls-files")
+
+
+def _git_lines(*args: str) -> list[str]:
+    out = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
     return [line for line in out.stdout.splitlines() if line.strip()]
 
 
@@ -55,7 +63,7 @@ def host_patterns() -> list[re.Pattern[str]]:
     user = getpass.getuser()
     home = str(Path.home())
     dynamic = [re.compile(re.escape(home), re.IGNORECASE)]
-    if len(user) >= 4:
+    if len(user) >= 4 and user.lower() not in SERVICE_ACCOUNTS:
         dynamic.append(re.compile(r"\b" + re.escape(user) + r"\b", re.IGNORECASE))
     return dynamic
 
@@ -69,10 +77,12 @@ def first_private_match(text: str, extra: list[re.Pattern[str]] | None = None) -
     return None
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    scan_all = "--all" in (sys.argv[1:] if argv is None else argv)
+    files = tracked_files() if scan_all else staged_files()
     dynamic = host_patterns()
     problems: list[str] = []
-    for name in staged_files():
+    for name in files:
         path = Path(name)
         if path.suffix.lower() in FORBIDDEN_SUFFIXES or path.name.startswith(".env"):
             problems.append(f"{name}: forbidden file type")
@@ -97,7 +107,7 @@ def main() -> int:
         for p in problems:
             print("  -", p)
         return 1
-    print(f"precommit_check: OK ({len(staged_files())} staged files)")
+    print(f"precommit_check: OK ({len(files)} {'tracked' if scan_all else 'staged'} files)")
     return 0
 
 
