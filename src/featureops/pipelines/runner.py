@@ -13,8 +13,10 @@ Semantics
   transition is its own committed transaction, so a killed process leaves a
   truthful record (``running`` tasks are re-executed on resume - tasks are
   idempotent because the operations they call are content-addressed).
-* A task whose key already succeeded in *any* run is reused (after its
-  optional ``verify`` hook accepts the recorded output) instead of executed.
+* A task with a ``verify`` hook whose key already succeeded in another run
+  is reused when the hook accepts the recorded output. Tasks without a hook
+  (checks such as parity or gates) always execute. Within a run, a succeeded
+  row is trusted only if its stored task key equals the current key.
 * Only :class:`TransientError` is retried, with bounded exponential backoff;
   other failures fail the task at once. Downstream tasks of a failed task are
   marked ``upstream_failed`` and not executed; independent tasks still run.
@@ -86,6 +88,12 @@ class PipelineSpec:
     version: int
     params: dict[str, Any]
     tasks: tuple[Task, ...]
+    # parameters that are execution details, not identity (e.g. a file path whose
+    # content digest is already a parameter)
+    identity_exclude: tuple[str, ...] = ()
+
+    def identity_params(self) -> dict[str, Any]:
+        return {k: v for k, v in self.params.items() if k not in self.identity_exclude}
 
     def order(self) -> list[Task]:
         by_name = {t.name: t for t in self.tasks}
@@ -115,7 +123,8 @@ class PipelineSpec:
 
     def run_id(self) -> str:
         return short_id(
-            "prun", {"pipeline": self.name, "version": self.version, "params": self.params}
+            "prun",
+            {"pipeline": self.name, "version": self.version, "params": self.identity_params()},
         )
 
     def task_keys(self) -> dict[str, str]:
@@ -192,7 +201,7 @@ class PipelineRunner:
             if existing is None and resume_only:
                 raise NotFoundError(f"pipeline run {run_id} not found")
             if existing is not None:
-                if existing["config_digest"] != content_digest(spec.params):
+                if existing["config_digest"] != content_digest(spec.identity_params()):
                     raise ConflictError(f"run {run_id} exists with different parameters")
                 if existing["status"] == "succeeded":
                     report = self.status(run_id)
@@ -204,6 +213,12 @@ class PipelineRunner:
             for t in order:
                 rec = self._task_row(run_id, t.name)
                 assert rec is not None
+                if rec.task_key != keys[t.name]:
+                    # the task's definition changed since this row was written: never
+                    # trust its recorded state
+                    self._reset_task(run_id, t.name, keys[t.name])
+                    rec = self._task_row(run_id, t.name)
+                    assert rec is not None
                 if rec.status == "succeeded" and self._verified(t, rec.output):
                     outputs[t.name] = rec.output or {}
                     continue
@@ -345,6 +360,13 @@ class PipelineRunner:
         return t.verify is None or t.verify(self.p, clean)
 
     def _reusable(self, key: str, t: Task, run_id: str) -> tuple[str, dict[str, Any]] | None:
+        """Cross-run reuse is opt-in: only tasks with a ``verify`` hook qualify.
+
+        Check-style tasks (snapshot verification, parity, gates, monitoring) have
+        no hook and always execute, so their verdict is never carried over.
+        """
+        if t.verify is None:
+            return None
         with self.p.registry.read() as conn:
             rows = conn.execute(
                 "SELECT run_id, output FROM task_runs WHERE task_key=? AND status='succeeded' "
@@ -354,9 +376,17 @@ class PipelineRunner:
         for src, raw in rows:
             out = json.loads(raw) if raw else {}
             out.pop("_reused_from", None)
-            if t.verify is None or t.verify(self.p, out):
+            if t.verify(self.p, out):
                 return str(src), out
         return None
+
+    def _reset_task(self, run_id: str, task: str, key: str) -> None:
+        with self.p.registry.tx() as tx:
+            tx.conn.execute(
+                "UPDATE task_runs SET task_key=?, status='pending', output=NULL, error=NULL "
+                "WHERE run_id=? AND task=?",
+                (key, run_id, task),
+            )
 
     # ---- persistence --------------------------------------------------------
     def _run_row(self, run_id: str) -> dict[str, Any] | None:
@@ -399,7 +429,7 @@ class PipelineRunner:
                 (
                     run_id,
                     spec.name,
-                    content_digest(spec.params),
+                    content_digest(spec.identity_params()),
                     "running",
                     canonical_json(detail),
                     now,

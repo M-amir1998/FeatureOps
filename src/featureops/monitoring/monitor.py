@@ -5,8 +5,10 @@
 generation by default) against it and produces a report with one check per
 (category, feature, statistic):
 
-* status ``ok`` / ``warn`` / ``alert``, or ``insufficient_data`` when the
-  sample is below ``min_sample_size`` (never silently ``ok``);
+* status ``ok`` / ``warn`` / ``alert``, or ``insufficient_data`` when a
+  feature's sample is below ``min_sample_size`` (never silently ``ok``); a
+  current window with fewer rows than that raises the overall status to at
+  least ``warn``;
 * the overall status is the most severe of ok/warn/alert.
 
 Reference warm-up guard: if reference rows were observed within the first
@@ -267,9 +269,10 @@ def drift_and_quality_checks(ref: dict[str, Any], w: Window, s: MonitoringSettin
         Check(
             "quality",
             "row_count",
-            "ok" if n >= s.min_sample_size else "insufficient_data",
+            # a window too small to judge must not let the overall status read "ok"
+            "ok" if n >= s.min_sample_size else "warn",
             n,
-            f"min_sample_size={s.min_sample_size}",
+            f"warn<{s.min_sample_size} (min_sample_size)",
         )
     )
     tvd_warn = s.categorical_tvd_alert / 2

@@ -153,6 +153,8 @@ def test_crash_during_materialization_keeps_previous_generation(
     assert all(r.status == "ok" for r in p.online.get_features(keys, FSV).records)
     assert p.materializer.reconcile(FSV)["staging_generations"]
     monkeypatch.delenv("FEATUREOPS_FAILPOINTS")
+    assert isinstance(p.clock, FixedClock)
+    p.clock.advance(dt.timedelta(hours=1))  # the retry happens later: run metadata differs
     r2 = p.materializer.materialize(FSV)
     assert r2.status == "published" and r2.previous_generation_id == r1.generation_id
 

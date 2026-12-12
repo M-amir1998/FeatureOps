@@ -1,12 +1,13 @@
 """Filesystem helpers.
 
 ``atomic_replace`` wraps :func:`os.replace` (an atomic rename on the same
-volume). On Windows a rename fails with ``PermissionError`` while another
-process (an antivirus or search indexer) briefly holds a handle on a file that
-was just written; this was observed on the development host during demo runs.
-The rename is retried with bounded backoff for that case only, then the
-original error is raised. Atomicity is unchanged: the rename either happens or
-not.
+volume). On the Windows development host a directory rename of a freshly
+written segment failed once with ``PermissionError`` (WinError 5) during a
+demo run; the holder of the handle was not identified (a scanner or indexer
+is a common cause on Windows, but that was not verified). The rename is
+retried with bounded backoff for ``PermissionError`` on Windows only, then the
+original error is raised. Atomicity is unchanged: the rename either happens
+or not.
 """
 
 from __future__ import annotations

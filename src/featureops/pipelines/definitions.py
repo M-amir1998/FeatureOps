@@ -249,6 +249,26 @@ def _train(ctx: TaskContext) -> dict[str, Any]:
     }
 
 
+def _run_ok(p: Platform, out: dict[str, Any]) -> bool:
+    from featureops.training.model import RUN_KIND
+
+    obj = p.registry.find_object(RUN_KIND, str(out.get("run_id")))
+    if obj is None:
+        return False
+    path = p.ws.resolve(str(obj.manifest["model_path"]))
+    return path.is_file() and file_sha256(path) == obj.manifest["model_sha256"]
+
+
+def _bundle_ok(p: Platform, out: dict[str, Any]) -> bool:
+    from featureops.training.model import BUNDLE_KIND
+
+    obj = p.registry.find_object(BUNDLE_KIND, str(out.get("bundle_id")))
+    if obj is None:
+        return False
+    path = p.ws.resolve(str(obj.manifest["model_path"]))
+    return path.is_file() and file_sha256(path) == obj.manifest["model_sha256"]
+
+
 def _bundle(ctx: TaskContext) -> dict[str, Any]:
     from featureops.training.model import create_bundle
 
@@ -270,17 +290,25 @@ def _validate(ctx: TaskContext) -> dict[str, Any]:
 
 
 def build_train(params: dict[str, Any]) -> PipelineSpec:
-    ident = {k: v for k, v in params.items() if k != "observations_path"}
+    # the dataset does not depend on the model seed (nor on where the file lives)
+    ident = {k: v for k, v in params.items() if k not in ("observations_path", "seed")}
     return PipelineSpec(
         "train",
         1,
         params,
         (
             Task("build_dataset", _build_dataset, inputs=ident, verify=_dataset_ok),
-            Task("train", _train, deps=("build_dataset",), inputs={"seed": params["seed"]}),
-            Task("bundle", _bundle, deps=("train",)),
+            Task(
+                "train",
+                _train,
+                deps=("build_dataset",),
+                inputs={"seed": params["seed"]},
+                verify=_run_ok,
+            ),
+            Task("bundle", _bundle, deps=("train",), verify=_bundle_ok),
             Task("validate", _validate, deps=("bundle",)),
         ),
+        identity_exclude=("observations_path",),
     )
 
 

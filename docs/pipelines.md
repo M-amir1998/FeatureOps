@@ -21,9 +21,13 @@ Behaviour, each covered by `tests/integration/test_pipelines.py`:
   again, re-executes only tasks that are not `succeeded`. Tasks left
   `running` by a killed process are re-executed; this is safe because every
   operation they call is content-addressed and idempotent.
-* **Reuse**: a task whose key already succeeded in another run is reused,
-  but only after its `verify` hook accepts the recorded output (for example
-  a checksum match).
+* **Resume integrity**: a stored task row whose key differs from the key
+  recomputed for the run (for example after a code change) is reset and
+  re-executed rather than trusted.
+* **Reuse is opt-in**: a task whose key already succeeded in *another* run
+  is reused only if the task defines a `verify` hook and the hook accepts the
+  recorded output (for example the dataset, run or bundle checksum still
+  matches). Tasks without a hook always execute in a new run.
 * **Retries**: only `TransientError` is retried, with bounded exponential
   backoff (`retries` per task, default 2). Any other error fails the task at
   once.
@@ -41,7 +45,12 @@ Behaviour, each covered by `tests/integration/test_pipelines.py`:
   offline/online parity on a deterministic key sample fails.
 * `train`: `build_dataset -> train -> bundle -> validate`. The release gates
   must pass. The run is identified by the observations file's SHA-256, not
-  its path.
+  its path (`identity_exclude`), so a moved file addresses the same run. The
+  training seed is part of the run identity but not of the `build_dataset`
+  key, so a run with a new seed reuses the verified dataset.
+* Killing the process mid-task (`pipeline.before.<task>:exit`) leaves the run
+  resumable; `tests/integration/test_pipelines.py` does this in a
+  subprocess and resumes it.
 
 ```
 featureops pipeline run refresh --feature-set customer_activity@v1

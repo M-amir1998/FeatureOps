@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from collections import Counter
 from pathlib import Path
@@ -10,12 +11,17 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 
-from featureops.demo.generator import generate
+from featureops.demo.generator import ScenarioConfig, generate
 from featureops.errors import InvalidInputError, TransientError
 from featureops.failpoints import SimulatedCrash
 from featureops.offline.oracle import values_equal
 from featureops.pipelines.backfill import backfill_params, build_backfill, plan
-from featureops.pipelines.definitions import build_refresh, refresh_params
+from featureops.pipelines.definitions import (
+    build_refresh,
+    build_train,
+    refresh_params,
+    train_params,
+)
 from featureops.pipelines.runner import PipelineRunner, PipelineSpec, Task, TaskContext
 from featureops.platform import Platform
 from featureops.timeutil import iso
@@ -184,16 +190,142 @@ def test_crash_inside_task_reexecutes_that_task(
     assert done.status == "succeeded" and toy.calls["a"] == 1 and toy.calls["b"] == 1
 
 
-def test_succeeded_task_keys_are_reused_across_runs(tmp_path: Path) -> None:
+def _reuse_spec(toy: Toy, x: int) -> PipelineSpec:
+    return PipelineSpec(
+        "reuse",
+        1,
+        {"x": x},
+        (
+            Task("produce", toy.fn("produce"), verify=lambda _p, _o: True),  # artifact task
+            Task("check", toy.fn("check")),  # check task: no verify hook
+            Task("use", toy.fn("use"), deps=("produce",), inputs={"x": x}),
+        ),
+    )
+
+
+def test_reuse_is_opt_in_via_verify_hooks(tmp_path: Path) -> None:
     p = make_platform(tmp_path / "ws")
     toy = Toy()
     runner, _ = _runner(p)
-    first = runner.run(toy_spec(toy, x=1))
-    second = runner.run(toy_spec(toy, x=2))  # a keeps its key; b, c, d change
+    first = runner.run(_reuse_spec(toy, 1))
+    second = runner.run(_reuse_spec(toy, 2))  # produce/check keep their keys; use changes
     assert second.run_id != first.run_id and second.status == "succeeded"
-    a = next(t for t in second.tasks if t.task == "a")
-    assert a.reused_from == first.run_id
-    assert toy.calls == Counter({"a": 1, "b": 2, "c": 2, "d": 2})
+    by = {t.task: t for t in second.tasks}
+    assert by["produce"].reused_from == first.run_id
+    assert by["check"].reused_from is None  # checks are always re-executed
+    assert toy.calls == Counter({"produce": 1, "check": 2, "use": 2})
+
+
+def test_stored_task_key_mismatch_forces_reexecution(tmp_path: Path) -> None:
+    p = make_platform(tmp_path / "ws")
+    toy = Toy()
+    runner, _ = _runner(p)
+    toy.fail["d"] = RuntimeError("stop")
+    rep = runner.run(toy_spec(toy))
+    with p.registry.tx() as tx:  # simulate a row written by an older task definition
+        tx.conn.execute(
+            "UPDATE task_runs SET task_key='tk_stale' WHERE run_id=? AND task='c'", (rep.run_id,)
+        )
+    toy.fail["d"] = None
+    done = runner.resume(rep.run_id, lambda params: toy_spec(toy, **params))
+    assert done.status == "succeeded"
+    assert toy.calls["c"] == 2 and toy.calls["a"] == 1  # only the mismatched row re-ran
+    assert next(t for t in done.tasks if t.task == "c").task_key != "tk_stale"
+
+
+def test_killed_process_mid_task_is_resumable(tmp_path: Path) -> None:
+    """A real process death (os._exit) leaves the task 'running'; resume completes it."""
+    import os
+    import subprocess
+    import sys
+
+    root = tmp_path / "ws"
+    p, data = _prepared(tmp_path)
+    ingest_until(p, data, ts(24 * 12 + 6))
+    repo = Path(__file__).resolve().parents[2]
+    code = (
+        "import sys; from pathlib import Path\n"
+        "from featureops.config import default_config\n"
+        "from featureops.platform import Platform\n"
+        "from featureops.pipelines.definitions import build_refresh, refresh_params\n"
+        "from featureops.pipelines.runner import PipelineRunner\n"
+        "p = Platform(default_config(Path(sys.argv[1]), Path(sys.argv[2])))\n"
+        "PipelineRunner(p).run(build_refresh(refresh_params(p, 'customer_activity@v1')))\n"
+    )
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(repo / "src"),
+        "FEATUREOPS_FAILPOINTS": "pipeline.before.parity:exit",
+    }
+    res = subprocess.run(
+        [sys.executable, "-c", code, str(root), str(repo / "feature_repo")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert res.returncode == 70, res.stderr[-2000:]
+    runner = PipelineRunner(p)
+    (row,) = runner.list_runs()
+    st = runner.status(row["run_id"])
+    assert st.status == "running" and st.interrupted
+    assert _statuses(st) == {
+        "verify_snapshot": "succeeded",
+        "materialize": "succeeded",
+        "parity": "running",
+    }
+    done = runner.resume(st.run_id, build_refresh)
+    assert done.status == "succeeded" and done.output("parity")["passed"]
+    assert next(t for t in done.tasks if t.task == "parity").attempts == 2
+
+
+def test_train_pipeline_end_to_end_and_path_is_not_identity(tmp_path: Path) -> None:
+    import shutil
+
+    sc = ScenarioConfig(n_customers=220, days=30, obs_start_day=7, obs_fraction=0.5)
+    data = generate(sc)
+    p = make_platform(tmp_path / "ws")
+    repo = p.repo()
+    p.features.register(repo.feature_sets[FSV], repo.source_for(repo.feature_sets[FSV]))
+    end = sc.start_dt + dt.timedelta(days=sc.days)
+    ingest_until(p, data, end + dt.timedelta(days=2))
+    p.materializer.materialize(FSV)  # gates check parity against the current generation
+    obs = tmp_path / "obs.parquet"
+    pq.write_table(data.observations, obs)
+    cutoff = end - dt.timedelta(days=1)
+    params = train_params(p, FSV, obs, cutoff, seed=3)
+    rep = PipelineRunner(p).run(build_train(params))
+    assert rep.status == "succeeded", rep.to_dict()
+    assert [t.task for t in rep.tasks] == ["build_dataset", "train", "bundle", "validate"]
+    assert rep.output("validate")["passed"] and rep.output("build_dataset")["audit_passed"]
+    moved = tmp_path / "moved" / "obs.parquet"
+    moved.parent.mkdir()
+    shutil.copyfile(obs, moved)
+    same = build_train(train_params(p, FSV, moved, cutoff, seed=3))
+    diff = {k: (rep.params.get(k), v) for k, v in same.params.items() if rep.params.get(k) != v}
+    assert same.run_id() == rep.run_id, diff  # identified by content digest, not path
+    assert PipelineRunner(p).run(same).status == "already_succeeded"
+    other_seed = PipelineRunner(p).run(build_train(train_params(p, FSV, obs, cutoff, seed=4)))
+    by = {t.task: t for t in other_seed.tasks}
+    assert by["build_dataset"].reused_from == rep.run_id  # verified dataset reused
+    assert by["train"].reused_from is None and by["validate"].reused_from is None
+    # the CLI addresses the same run for the same inputs
+    from typer.testing import CliRunner
+
+    from featureops.cli.main import _register_subcommands, app
+
+    _register_subcommands()
+    repo_dir = Path(__file__).resolve().parents[2] / "feature_repo"
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text(
+        f"root: {p.ws.root.as_posix()}\nfeature_repo: {repo_dir.as_posix()}\n", encoding="utf-8"
+    )
+    args = ["pipeline", "run", "train", "--feature-set", FSV, "--observations", str(obs)]
+    args += ["--cutoff", iso(cutoff), "--seed", "3", "--config", str(cfg), "--json"]
+    res = CliRunner().invoke(app, args)
+    assert res.exit_code == 0, res.output
+    out = json.loads(res.stdout)
+    assert out["status"] == "already_succeeded" and out["run_id"] == rep.run_id
 
 
 def test_verify_hook_rejects_stale_output(tmp_path: Path) -> None:
@@ -411,5 +543,9 @@ def test_pipeline_and_backfill_cli(tmp_path: Path) -> None:
     assert est["dry_run"] and est["time_points"] == 2
     bf = run("backfill", "run", *args)
     assert bf["status"] == "succeeded" and bf["run_id"] == est["run_id"]
+    missing = cli.invoke(
+        app, ["pipeline", "run", "train", "--feature-set", FSV, "--config", str(cfg)]
+    )
+    assert isinstance(missing.exception, InvalidInputError)
     bad = cli.invoke(app, ["pipeline", "run", "nope", "--feature-set", FSV, "--config", str(cfg)])
     assert isinstance(bad.exception, InvalidInputError)  # main() maps it to exit code 2

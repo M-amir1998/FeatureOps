@@ -242,3 +242,86 @@ def test_monitor_cli_fail_on(drift_world: World, tmp_path: Path) -> None:
     )
     assert res.exit_code == 0, res.output
     assert parse_utc(now, field="now") > parse_utc(ok_now, field="now")
+
+
+def test_monitor_reference_and_backfill_via_cli(drift_world: World, tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from featureops.cli.main import _register_subcommands, app
+    from featureops.pipelines.backfill import backfill_params, build_backfill
+
+    _register_subcommands()
+    w = drift_world
+    repo_dir = Path(__file__).resolve().parents[2] / "feature_repo"
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text(
+        f"root: {w.p.ws.root.as_posix()}\nfeature_repo: {repo_dir.as_posix()}\n", encoding="utf-8"
+    )
+    ref = w.p.registry.get_object("monitor_reference", w.ref_id).manifest
+    dataset_id = ref["window"]["id"]
+    res = CliRunner().invoke(
+        app,
+        [
+            "monitor",
+            "reference",
+            "--dataset",
+            dataset_id,
+            "--split",
+            "test",
+            "--config",
+            str(cfg),
+            "--json",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    out = json.loads(res.stdout)
+    assert out["reference_id"] == w.ref_id and "profile" not in out  # same frozen object
+    params = backfill_params(
+        w.p, FSV, w.t3 - dt.timedelta(hours=6), w.t3 - dt.timedelta(hours=6), chunk_points=1
+    )
+    bf = PipelineRunner(w.p).run(build_backfill(params)).output("finalize")["backfill_id"]
+    res = CliRunner().invoke(
+        app,
+        [
+            "monitor",
+            "run",
+            "--reference",
+            w.ref_id,
+            "--backfill",
+            bf,
+            "--config",
+            str(cfg),
+            "--json",
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    rep = json.loads(res.stdout)
+    assert rep["current"]["kind"] == "backfill" and rep["status"] == "alert"
+    assert any(a["feature"] == "last_channel" for a in rep["alerts"])
+    both = CliRunner().invoke(
+        app,
+        [
+            "monitor",
+            "run",
+            "--reference",
+            w.ref_id,
+            "--backfill",
+            bf,
+            "--generation",
+            w.g3,
+            "--config",
+            str(cfg),
+        ],
+    )
+    assert both.exception is not None
+
+
+def test_tiny_current_window_cannot_read_ok(drift_world: World) -> None:
+    from featureops.monitoring.windows import generation_window
+
+    w = drift_world
+    win = generation_window(w.p, w.g1)
+    win.table = win.table.slice(0, 50)
+    rep = run_monitor(w.p, w.ref_id, window=win, now=w.t0 + dt.timedelta(hours=1), persist=False)
+    row = next(c for c in rep.checks if c.name == "row_count")
+    assert row.status == "warn" and rep.status == "warn"

@@ -30,8 +30,8 @@ tested behavior only.
   default 2); near-tie model selection prefers the simpler model; bundle
   identity includes a test-prediction digest.
 
-- Durable local pipeline runner with resumable runs, task-key reuse and
-  transient-only retries; `refresh`/`train` pipelines; chunked resumable
+- Durable local pipeline runner with resumable runs, opt-in verified reuse
+  and transient-only retries; `refresh`/`train` pipelines; chunked resumable
   backfills with dry-run; `featureops pipeline` and `featureops backfill`.
 - Writer lock is re-entrant per path and thread across lock objects.
 - Monitoring: frozen reference profiles with a warm-up truncation guard;
@@ -39,9 +39,8 @@ tested behavior only.
   reports; `featureops monitor reference|run`; optional `monitor` task in the
   refresh pipeline; demo week 3 shows a clean no-shift control and alerts on
   the injected drift.
-- Atomic renames retry briefly on Windows sharing violations
-  (`PermissionError` from a scanner holding a fresh file), observed on the
-  dev host during a demo run.
+- Atomic renames retry briefly on Windows `PermissionError` (observed once
+  on the dev host during a demo run; the handle holder was not identified).
 
 ### Fixed
 - File pruning by event time could hide a higher revision stored in another
@@ -56,3 +55,11 @@ tested behavior only.
 - A generation could be materialized at an `as_of` ahead of the ingested
   data; see the watermark entry above.
 - `demo run` on a finished workspace without `--reset` now fails fast.
+- Pipeline resume trusted a stored task row even if its key no longer
+  matched the recomputed key; such rows are now reset and re-executed.
+- Cross-run task reuse applied to tasks without a `verify` hook; reuse now
+  requires a hook that accepts the recorded output.
+- The train pipeline's identity depended on the observations file path; it
+  now uses the file digest only.
+- A monitor `row_count` check on a window smaller than `min_sample_size`
+  reported ok; it now warns.
