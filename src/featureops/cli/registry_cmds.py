@@ -167,3 +167,58 @@ def snapshots_reconcile(
     """Find unreferenced staging dirs / orphan segments from interrupted runs."""
     res = platform_from(config).snapshots.reconcile(dry_run=not apply)
     emit({"dry_run": not apply, **res}, True)
+
+
+historical_app = typer.Typer(help="Point-in-time historical feature retrieval.")
+app.add_typer(historical_app, name="historical")
+
+
+@historical_app.command("build")
+def historical_build(
+    observations: Path = typer.Option(..., "--observations", help="Observation Parquet file."),
+    feature_set: str = typer.Option(..., "--feature-set", help="e.g. customer_activity@v1"),
+    snapshot: str | None = typer.Option(None, "--snapshot", help="Default: source head."),
+    mode: str = typer.Option("as_known", "--mode", help="as_known | as_revised"),
+    config: Path | None = ConfigOpt,
+    as_json: bool = JsonOpt,
+) -> None:
+    """Compute point-in-time features for observations; writes Parquet + lineage."""
+    import json as _json
+
+    from featureops.hashing import canonical_json
+    from featureops.offline.audit import audit_point_in_time
+    from featureops.offline.historical import CutoffPolicy, HistoricalRetriever
+
+    if mode not in ("as_known", "as_revised"):
+        raise InvalidInputError("mode must be as_known or as_revised")
+    if not observations.is_file() or observations.suffix != ".parquet":
+        raise InvalidInputError("observations must be an existing .parquet file")
+    p = platform_from(config)
+    reg = p.features.get(feature_set)
+    src = reg.definition.source
+    snap = snapshot or p.snapshots.head(src)
+    if snap is None:
+        raise InvalidInputError(f"source {src} has no snapshot")
+    obs = pq.read_table(observations)
+    keep = [c for c in obs.column_names if c != "label" and c != "label_available_at"]
+    retriever = HistoricalRetriever(p.snapshots, p.cfg.duckdb, p.cfg.limits)
+    res = retriever.get_historical_features(
+        obs.select(keep),
+        reg,
+        {src: snap},
+        CutoffPolicy(mode=mode),  # type: ignore[arg-type]
+    )
+    audit = audit_point_in_time(res.table, [reg.definition.name])
+    out_dir = p.ws.datasets_dir / "historical" / str(res.lineage["lineage_id"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pq.write_table(res.table, out_dir / "features.parquet")
+    manifest = {**res.lineage, "audit": audit, "path": p.ws.rel(out_dir / "features.parquet")}
+    (out_dir / "manifest.json").write_text(
+        _json.dumps(_json.loads(canonical_json(manifest)), indent=2), encoding="utf-8"
+    )
+    emit(
+        manifest,
+        as_json,
+        f"{res.lineage['lineage_id']}: rows={res.table.num_rows} "
+        f"audit={'PASS' if audit['passed'] else 'FAIL'} -> {manifest['path']}",
+    )
