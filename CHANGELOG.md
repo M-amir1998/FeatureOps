@@ -51,6 +51,9 @@ tested behavior only.
   run re-verifies its outputs and repairs damaged derived ones
   (`pipeline.repair`); security test suite; docs/reliability.md.
 
+- docs/roadmap.md: designs and test plans for the optional Redis, MLflow and
+  Airflow adapters (roadmap only; not implemented).
+
 ### Security
 - The API body limit only checked `Content-Length`; a chunked body bypassed
   it. It now uses FastAPI's byte-counting `max_body_size`.
