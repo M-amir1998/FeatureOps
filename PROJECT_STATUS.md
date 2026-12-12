@@ -9,7 +9,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | 3. Ingest + immutable source snapshots | tested locally | staged segments, set-fingerprint snapshot IDs, CAS head pointer, crash/kill recovery, quarantine |
 | 4. Feature registry + DSL + lineage | tested locally | 9 transforms, filters, ratio dependency graph, fingerprints, additive/semantic/breaking classification, CLI |
 | 5. Point-in-time historical retrieval + oracle | tested locally | SQL vs independent oracle on 80 randomized grid cases (as_known/as_revised x inclusive/exclusive), mutation + pinned-snapshot + row-order tests, leaky-join negative control; 3 injected SQL bugs all caught |
-| 6. Local online store + generation publish | planned | |
+| 6. Local online store + generation publish | tested locally | staged generations, verified CAS publish, no-backwards guard, rollback, retention, crash at 3 failpoints, concurrent reader, parity incl. buggy-generation negative control |
 | 7. Training datasets + CPU models + bundles | planned | |
 | 8. Serving, promotion, rollback (P0 gate) | planned | |
 | 9. Pipelines + backfills | planned | |
