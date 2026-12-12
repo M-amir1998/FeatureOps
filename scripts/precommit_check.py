@@ -1,0 +1,93 @@
+"""Pre-commit safety checks on *staged* files (run before every commit).
+
+Checks: forbidden file types, size limits, private host paths, the local OS
+username/home directory, and common credential patterns. No private literals
+are stored in this file; host-specific values are discovered at runtime.
+"""
+
+from __future__ import annotations
+
+import getpass
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+MAX_BYTES = 1_000_000
+MAX_ASSET_BYTES = 3_200_000
+ASSET_DIRS = ("docs/assets/",)
+FORBIDDEN_SUFFIXES = {
+    ".parquet",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".duckdb",
+    ".joblib",
+    ".pkl",
+    ".pickle",
+    ".env",
+    ".pem",
+    ".key",
+}
+GENERIC_PATTERNS = [
+    re.compile(r"[A-Za-z]:\\\\?Users\\\\?[A-Za-z0-9._-]+"),
+    re.compile(r"/home/[a-z_][a-z0-9_-]+/"),
+    re.compile(r"/Users/[A-Za-z0-9._-]+/"),
+    re.compile("-----BEGIN " + r"[A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9]{32,}\b"),
+]
+
+
+def staged_files() -> list[str]:
+    out = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [line for line in out.stdout.splitlines() if line.strip()]
+
+
+def main() -> int:
+    user = getpass.getuser()
+    home = str(Path.home())
+    dynamic = [re.compile(re.escape(home), re.IGNORECASE)]
+    if len(user) >= 4:
+        dynamic.append(re.compile(r"\b" + re.escape(user) + r"\b", re.IGNORECASE))
+    problems: list[str] = []
+    for name in staged_files():
+        path = Path(name)
+        if path.suffix.lower() in FORBIDDEN_SUFFIXES or path.name.startswith(".env"):
+            problems.append(f"{name}: forbidden file type")
+            continue
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        limit = MAX_ASSET_BYTES if name.startswith(ASSET_DIRS) else MAX_BYTES
+        if size > limit:
+            problems.append(f"{name}: {size} bytes exceeds {limit}")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if name == "scripts/precommit_check.py":
+            continue
+        for pat in GENERIC_PATTERNS + dynamic:
+            m = pat.search(text)
+            if m:
+                line = text.count("\n", 0, m.start()) + 1
+                problems.append(f"{name}:{line}: matches private/secret pattern")
+                break
+    if problems:
+        print("precommit_check: FAILED")
+        for p in problems:
+            print("  -", p)
+        return 1
+    print(f"precommit_check: OK ({len(staged_files())} staged files)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

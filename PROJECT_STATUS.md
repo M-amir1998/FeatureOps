@@ -1,0 +1,41 @@
+# Project status
+
+Status legend: **planned** · **implemented** · **tested locally** · **tested in service profile** · **deployed**.
+
+| Milestone | Status | Notes |
+|---|---|---|
+| 1. Bootstrap (toolchain, lock, CI script, config, doctor) | tested locally | Python 3.12 via uv, `uv.lock` committed |
+| 2. Contracts (entities, timestamps, schemas) | planned | |
+| 3. Ingest + immutable source snapshots | planned | |
+| 4. Feature registry + DSL + lineage | planned | |
+| 5. Point-in-time historical retrieval + oracle | planned | release-blocking tests |
+| 6. Local online store + generation publish | planned | |
+| 7. Training datasets + CPU models + bundles | planned | |
+| 8. Serving, promotion, rollback (P0 gate) | planned | |
+| 9. Pipelines + backfills | planned | |
+| 10. Monitoring (quality, freshness, drift) | planned | |
+| 11. Reliability / failure injection | planned | |
+| 12. Redis adapter | roadmap | Docker daemon not running on dev host |
+| 13. MLflow / metadata adapters | roadmap | |
+| 14. Airflow DAG adapter | roadmap | |
+| 15. Benchmarks | planned | |
+| 16. Jenkinsfile + deployment profiles | planned | |
+| 17. Docs + README visuals | planned | |
+| 18. Release readiness | planned | |
+
+## Environment observed (dev host)
+
+- Windows 11, Intel i5-1335U (12 logical CPUs), 15.6 GB RAM, no GPU.
+- Python 3.12.13 (uv-managed, isolated venv), uv 0.11.
+- Free disk on system volume at bootstrap: ~22 GiB (warning threshold 20 GiB) — demo data kept small.
+- Docker installed, daemon not running; no Redis/PostgreSQL/Airflow/MLflow services used.
+
+## Last validated commands
+
+```
+uv run ruff format --check src tests scripts
+uv run ruff check src tests scripts
+uv run mypy
+uv run pytest -q
+uv run featureops doctor
+```

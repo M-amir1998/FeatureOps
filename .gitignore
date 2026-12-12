@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# FeatureOps generated data (never commit)
+.featureops/
+workspaces/
+*.duckdb
+*.duckdb.wal
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.parquet
+*.joblib
+*.pkl
+*.pickle
+*.lock
+!uv.lock
+results/**/raw/
+results/**/*.log
+
+# Secrets / local env
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

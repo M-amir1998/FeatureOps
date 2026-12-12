@@ -1,0 +1,15 @@
+.git
+.venv
+.featureops
+workspaces
+results
+**/__pycache__
+**/*.parquet
+**/*.db
+**/*.joblib
+.env
+.env.*
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.hypothesis

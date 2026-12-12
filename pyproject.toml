@@ -1,0 +1,85 @@
+[project]
+name = "featureops"
+version = "0.1.0.dev0"
+description = "CPU-first MLOps feature platform with point-in-time correct training datasets, online/offline feature stores, versioned pipelines, feature monitoring and model lineage."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Amir Mohammadisarab" }]
+requires-python = ">=3.11,<3.13"
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+    "duckdb>=2.0.1",
+    "fastapi>=0.168.0",
+    "joblib>=1.6.0",
+    "numpy>=2.4.6",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "typer>=0.29.3",
+    "uvicorn>=0.56.0",
+]
+
+[project.scripts]
+featureops = "featureops.cli.main:main"
+
+[project.optional-dependencies]
+viz = [
+    "matplotlib>=3.11.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/featureops"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101", "S608", "RUF012", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "B017"]
+"benchmarks/**" = ["S"]
+"scripts/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_ignores = true
+mypy_path = "src"
+packages = ["featureops"]
+
+[[tool.mypy.overrides]]
+module = ["pyarrow.*", "sklearn.*", "joblib.*", "duckdb.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "slow: longer end-to-end tests",
+  "service: requires optional external services (Redis, MLflow, Airflow)",
+  "e2e: full end-to-end demo pipeline",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "hypothesis>=6.173.2",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "types-pyyaml>=6.0.12.20261206",
+]

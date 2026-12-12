@@ -1,0 +1,19 @@
+# Demo profile: core (no services). Paths are relative to this file.
+root: ../.featureops/demo
+feature_repo: ../feature_repo
+seed: 20261212
+duckdb:
+  memory_limit: 1GB
+  threads: 2
+limits:
+  observation_batch_size: 50000
+  online_write_batch: 5000
+  online_read_max_keys: 1000
+  max_request_entities: 500
+  data_budget_gib: 2
+  max_storage_gib: 5
+  min_free_disk_gib: 20
+serving:
+  host: 127.0.0.1
+  port: 8765
+  stale_policy: reject
