@@ -12,7 +12,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | 6. Local online store + generation publish | tested locally | staged generations, verified CAS publish, no-backwards guard, rollback, retention, crash at 3 failpoints, concurrent reader, parity incl. buggy-generation negative control; `as_of` bounded by snapshot availability watermark, watermark invariant test |
 | 7. Training datasets + CPU models + bundles | tested locally | label eligibility, 48h-embargo temporal split, leakage audit incl. oracle re-check, 2 negative controls (latest-values, label-window), dummy/logreg/HGB, immutable runs + checksummed bundles |
 | 8. Serving, promotion, rollback (P0 gate) | tested locally | 6 release gates, CAS promote/rollback, prediction service + FastAPI (live loopback check), lineage, `demo run` end-to-end + cross-process bitwise replay test. **P0 vertical slice complete** |
-| 9. Pipelines + backfills | planned | |
+| 9. Pipelines + backfills | tested locally | durable DAG runner (registry-backed task state, Merkle task keys, deterministic run ids, transient-only bounded retries, upstream_failed, resume after simulated crash, verified cross-run reuse); `refresh` and `train` pipelines; chunked resumable backfills (as_known/as_revised, watermark-bounded, atomic chunk files, dry-run estimate, online pointer untouched); CLI `pipeline run/status/resume/list`, `backfill run [--dry-run]` |
 | 10. Monitoring (quality, freshness, drift) | planned | |
 | 11. Reliability / failure injection | planned | |
 | 12. Redis adapter | roadmap | Docker daemon not running on dev host |

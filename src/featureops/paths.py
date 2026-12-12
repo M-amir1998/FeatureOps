@@ -73,6 +73,7 @@ class Workspace:
             ws.results_dir,
             ws.tmp_dir,
             ws.quarantine_dir,
+            ws.backfills_dir,
         ):
             sub.mkdir(parents=True, exist_ok=True)
         return ws
@@ -112,6 +113,10 @@ class Workspace:
     @property
     def results_dir(self) -> Path:
         return self.root / "results"
+
+    @property
+    def backfills_dir(self) -> Path:
+        return self.root / "backfills"
 
     @property
     def tmp_dir(self) -> Path:

@@ -19,14 +19,13 @@ pointer). Drift never triggers retraining or promotion automatically.
 from __future__ import annotations
 
 import math
-import random
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from featureops.errors import ConflictError, GateFailedError, IncompatibleError, NotFoundError
 from featureops.hashing import short_id
 from featureops.locking import WriterLock
-from featureops.materialize.parity import check_parity
+from featureops.materialize.parity import check_parity, sample_generation_keys
 from featureops.platform import Platform
 from featureops.training.model import BUNDLE_KIND, feature_matrix, load_bundle_model
 
@@ -120,21 +119,7 @@ class ReleaseManager:
         return GateResult("feature_compatibility", ok, detail)
 
     def _sample_keys(self, gen_id: str, n: int, seed: int = 0) -> list[str]:
-        import sqlite3
-
-        conn = sqlite3.connect(self.p.ws.online_path)
-        try:
-            keys = [
-                r[0]
-                for r in conn.execute(
-                    "SELECT entity_key FROM feature_rows WHERE generation_id=? ORDER BY entity_key",
-                    (gen_id,),
-                )
-            ]
-        finally:
-            conn.close()
-        rnd = random.Random(seed)
-        return sorted(rnd.sample(keys, min(n, len(keys))))
+        return sample_generation_keys(self.p.online, gen_id, n, seed)
 
     def validate(self, bundle_id: str) -> GateReport:
         m = self.bundle(bundle_id)

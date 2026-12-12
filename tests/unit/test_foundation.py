@@ -110,6 +110,39 @@ def test_writer_lock_timeout_type(tmp_path: Path) -> None:
         pass
 
 
+def test_writer_lock_reentrant_per_thread_across_objects(tmp_path: Path) -> None:
+    import threading
+
+    from featureops.locking import writer_lock_is_free
+
+    path = tmp_path / "w.lock"
+    outer = WriterLock(path)
+    results: list[str] = []
+
+    def other_thread() -> None:
+        try:
+            lk = WriterLock(path, timeout_s=0.2)
+            lk.acquire()
+            lk.release()
+            results.append("acquired")
+        except LockTimeoutError:
+            results.append("blocked")
+
+    with outer:
+        with WriterLock(path):  # e.g. a task inside a pipeline run
+            pass
+        assert outer.held
+        th = threading.Thread(target=other_thread)
+        th.start()
+        th.join()
+    assert results == ["blocked"]
+    assert writer_lock_is_free(path)
+    th = threading.Thread(target=other_thread)
+    th.start()
+    th.join()
+    assert results == ["blocked", "acquired"]
+
+
 def test_demo_config_loads() -> None:
     cfg = load_config(REPO / "configs" / "demo.yaml")
     assert cfg.duckdb.threads == 2

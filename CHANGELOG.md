@@ -30,6 +30,11 @@ tested behavior only.
   default 2); near-tie model selection prefers the simpler model; bundle
   identity includes a test-prediction digest.
 
+- Durable local pipeline runner with resumable runs, task-key reuse and
+  transient-only retries; `refresh`/`train` pipelines; chunked resumable
+  backfills with dry-run; `featureops pipeline` and `featureops backfill`.
+- Writer lock is re-entrant per path and thread across lock objects.
+
 ### Fixed
 - File pruning by event time could hide a higher revision stored in another
   month's file, letting a superseded revision count again (point-in-time

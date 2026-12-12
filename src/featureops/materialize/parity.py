@@ -108,3 +108,24 @@ def check_parity(
         schema_ok and mismatches == 0,
         examples,
     )
+
+
+def sample_generation_keys(
+    online: SQLiteOnlineStore, generation_id: str, n: int, seed: int = 0
+) -> list[str]:
+    """Deterministic sample of up to ``n`` entity keys stored in a generation."""
+    import random
+    import sqlite3
+
+    conn = sqlite3.connect(online.path)
+    try:
+        keys = [
+            r[0]
+            for r in conn.execute(
+                "SELECT entity_key FROM feature_rows WHERE generation_id=? ORDER BY entity_key",
+                (generation_id,),
+            )
+        ]
+    finally:
+        conn.close()
+    return sorted(random.Random(seed).sample(keys, min(n, len(keys))))

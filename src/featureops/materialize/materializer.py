@@ -119,6 +119,33 @@ class Materializer:
                 params={"files": files, "asof": as_of},
             ).to_arrow_table()
 
+    def entity_observations(
+        self, reg: RegisteredFeatureSet, snapshot_id: str, as_of: dt.datetime
+    ) -> pa.Table:
+        """One observation per known entity at ``prediction_time = cutoff_time = as_of``.
+
+        ``observation_id`` is the encoded entity key. Shared by materialization
+        and backfills so both evaluate exactly the same spine.
+        """
+        schema = self.snapshots.get_schema(
+            reg.definition.source, reg.definition.source_schema_version
+        )
+        entity = schema.entity
+        universe = self.entity_universe(reg, snapshot_id, as_of)
+        n = universe.num_rows
+        enc = [
+            encode_entity_key(entity, [universe.column(k)[i].as_py() for k in entity.key_names])
+            for i in range(n)
+        ]
+        return pa.table(
+            {
+                "observation_id": pa.array(enc, pa.string()),
+                **{k: universe.column(k) for k in entity.key_names},
+                "prediction_time": pa.array([as_of] * n, TS_TYPE),
+                "cutoff_time": pa.array([as_of] * n, TS_TYPE),
+            }
+        )
+
     def materialize(
         self,
         feature_set_version: str,
@@ -194,20 +221,8 @@ class Materializer:
             )
         schema = self.snapshots.get_schema(fs.source, fs.source_schema_version)
         entity = schema.entity
-        universe = self.entity_universe(reg, snap_id, as_of)
-        n = universe.num_rows
-        enc = [
-            encode_entity_key(entity, [universe.column(k)[i].as_py() for k in entity.key_names])
-            for i in range(n)
-        ]
-        obs = pa.table(
-            {
-                "observation_id": pa.array(enc, pa.string()),
-                **{k: universe.column(k) for k in entity.key_names},
-                "prediction_time": pa.array([as_of] * n, TS_TYPE),
-                "cutoff_time": pa.array([as_of] * n, TS_TYPE),
-            }
-        )
+        obs = self.entity_observations(reg, snap_id, as_of)
+        n = obs.num_rows
         empty_obs = pa.table(
             {
                 "observation_id": pa.array(["__empty__"], pa.string()),
