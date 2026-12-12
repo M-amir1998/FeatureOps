@@ -56,6 +56,33 @@ comparisons only; the leakage audit flags it for training.
 `missing: {policy: default, value: X}` replaces a NULL result with `X`.
 Defaults are part of the immutable definition, never learned from data.
 
+### Missing values, end to end
+
+Take a customer with views but no purchase in the last 30 days, at time `t`:
+
+| feature | policy | value | why |
+|---|---|---|---|
+| `purchase_count_30d` | none needed | 0 | `count` of an empty window is 0 |
+| `avg_order_value_30d` | `missing: {policy: "null"}` | NULL | `mean` of nothing is undefined, and the null is kept |
+| `last_channel` | `missing: {policy: default, value: unknown}` | `unknown` | no event in the window, so the default from the definition applies |
+| `hours_since_last_purchase` | none | NULL | `recency` with no matching event |
+
+The model pipeline handles the NULLs the same way in training and serving:
+
+- Numeric features are imputed with the training-split median, and a
+  missing-indicator column is added.
+- Categoricals are one-hot encoded and ignore unseen categories.
+
+Both are fitted on the training split only and frozen in the bundle.
+
+An entity with no history at all (`c_never_seen` in the demo) has no row in
+the online generation. With the bundle's default
+`missing_entity_policy: empty_history`, serving uses the empty-window values
+that materialization computed with the same SQL and stored in the generation
+manifest. The response marks the prediction (`*` in the demo log). With
+`missing_entity_policy: reject`, the request fails with `missing_entity`
+instead.
+
 Floating-point `sum` and `mean` are evaluated over values collected in
 `event_id` order (`list_sum`/`list_avg`), so DuckDB results are bitwise
 reproducible regardless of thread scheduling; a plain parallel `sum` is not

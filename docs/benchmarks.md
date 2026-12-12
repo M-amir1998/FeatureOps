@@ -41,8 +41,10 @@ earlier results.
 - **Fixed settings.** Seed 20261212. DuckDB is capped at 2 threads and
   1 GB of memory, and the model path at 2 CPU threads. The observation batch
   size is 50,000 by default; the batch study re-runs retrieval with
-  2,000-row batches. The manifest records all of these settings, plus the
-  commit, package versions, CPU clock and background load.
+  2,000-row batches. `manifest.json` records the thread, memory and batch
+  settings, plus the commit, package versions, CPU clock and background
+  load. The seed and data shape of each profile are in that profile's
+  `scenario` entry in `metrics.json`.
 - **Point-in-time correctness (small only).** The SQL result for 300
   observations is compared value by value with the independent Python oracle
   (`featureops.offline.oracle`). A deliberately leaky "latest values" join is

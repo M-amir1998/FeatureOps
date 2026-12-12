@@ -36,6 +36,56 @@ A drift check with fewer than `min_sample_size` (200) non-null values is
 reported as `insufficient_data`, never as `ok`. Thresholds live in the
 `monitoring` section of the config.
 
+## Reading the scores
+
+All scores compare the current window with the frozen reference. The
+current window is binned with the reference's own edges and categories.
+
+**PSI (population stability index), numeric features.** The reference's
+non-null values are split into up to 10 quantile bins. Let `e_i` and `a_i`
+be the shares of reference and current values in bin `i`. Shares are
+floored at 1e-4 so an empty bin stays finite. Then:
+
+```
+PSI = sum_i (a_i - e_i) * ln(a_i / e_i)
+```
+
+PSI is 0 for identical distributions and grows as probability mass moves
+between bins. A worked example with two bins: the reference has 50/50, the
+current window 60/40.
+
+```
+PSI = (0.6 - 0.5) ln(0.6/0.5) + (0.4 - 0.5) ln(0.4/0.5)
+    = 0.0182 + 0.0223
+    = 0.041                          (below warn 0.1)
+```
+
+The same window at 80/20 gives PSI = 0.42, above alert 0.25. PSI ignores
+order inside a bin and depends on the binning, so treat it as a ranking
+signal, not a test statistic.
+
+**TVD (total variation distance), categorical features.**
+
+```
+TVD = 1/2 * sum_k |p_k - q_k|
+```
+
+This is the share of probability mass that would have to move to turn one
+distribution into the other. In the demo, `last_channel` went from roughly
+the reference channel mix to one shifted toward `app`, and TVD = 0.35: about
+35% of the mass changed category. The report also gives the Jensen-Shannon
+divergence in base 2, which is bounded between 0 and 1.
+
+**Null-rate delta.** This is `|null_rate(current) - null_rate(reference)|`.
+A jump usually means upstream breakage, such as a dropped field or a filter
+that stopped matching, rather than a change in the population.
+
+**What a drift alert does not mean.** These checks look at features only.
+Labels arrive later, so an alert cannot say whether the relationship between
+features and outcome changed (concept drift), or whether model quality
+dropped. That is why alerts never retrain or promote anything
+([ADR 0008](adr/0008-manual-release-gate.md)).
+
 ## Reference warm-up guard
 
 A window cannot look back before the data starts. Training rows observed

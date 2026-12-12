@@ -1,0 +1,78 @@
+{
+  "generated_by": "uv run python scripts/render_assets.py",
+  "assets": [
+    {
+      "file": "docs/assets/architecture.svg",
+      "kind": "conceptual",
+      "description": "Components and data flow; not a measured run.",
+      "source": {
+        "command": "uv run python scripts/render_assets.py"
+      }
+    },
+    {
+      "file": "docs/assets/point_in_time.svg",
+      "kind": "conceptual",
+      "description": "One observation of the hand-written point-in-time fixture.",
+      "source": {
+        "command": "uv run python scripts/render_assets.py",
+        "fixture": "tests/oracle/test_point_in_time.py::HAND_EVENTS, observation o1",
+        "asserted_by": "test_hand_written_temporal_semantics"
+      }
+    },
+    {
+      "file": "docs/assets/lineage.svg",
+      "kind": "measured",
+      "description": "Registry lineage of the deployed bundle after the demo.",
+      "source": {
+        "command": "uv run python scripts/render_assets.py",
+        "runs": "featureops demo run --reset (in-process, workspace .featureops/assets-demo)",
+        "config": "configs/demo.yaml (root replaced)",
+        "seed": 20261212,
+        "synthetic_data": true,
+        "commit": "a0a12c8806d8aed6b8952c1bf8952c3887296de8",
+        "bundle_id": "bnd_aaff77c2621c9eae",
+        "nodes": 10,
+        "edges": 10,
+        "problems": 0
+      }
+    },
+    {
+      "file": "docs/assets/drift.svg",
+      "kind": "measured",
+      "description": "Per-feature drift scores, no-shift control vs injected drift.",
+      "source": {
+        "command": "uv run python scripts/render_assets.py",
+        "runs": "featureops demo run --reset (in-process, workspace .featureops/assets-demo)",
+        "config": "configs/demo.yaml (root replaced)",
+        "seed": 20261212,
+        "synthetic_data": true,
+        "commit": "a0a12c8806d8aed6b8952c1bf8952c3887296de8",
+        "reference_id": "ref_de333948fd724fac",
+        "control_report_id": "mon_f3b2dabdd7a270ff",
+        "drift_report_id": "mon_fc21a5b61731aa0c"
+      }
+    },
+    {
+      "file": "results/bench/bench_20261212T151232Z/offline_retrieval.svg",
+      "kind": "measured",
+      "description": "Median point-in-time retrieval time.",
+      "source": {
+        "command": "uv run featureops bench run --profile small --profile medium --repeats 3",
+        "run_id": "bench_20261212T151232Z",
+        "manifest": "results/bench/bench_20261212T151232Z/manifest.json",
+        "synthetic_data": true
+      }
+    },
+    {
+      "file": "results/bench/bench_20261212T151232Z/http_latency.svg",
+      "kind": "measured",
+      "description": "Loopback POST /v1/predict latency by concurrency.",
+      "source": {
+        "command": "uv run featureops bench run --profile small --profile medium --repeats 3",
+        "run_id": "bench_20261212T151232Z",
+        "manifest": "results/bench/bench_20261212T151232Z/manifest.json",
+        "synthetic_data": true
+      }
+    }
+  ]
+}

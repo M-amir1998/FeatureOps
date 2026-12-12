@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-labelledby="t d">
+<style>text{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif} .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .s1{fill:#257de0} .s2{fill:#f47230} .st1{stroke:#257de0;fill:none} .st2{stroke:#f47230;fill:none} .stn{stroke:#c2c2c2;fill:none} .box{fill:#ffffff;stroke:#c2c2c2} .box1{fill:#ffffff;stroke:#257de0} .box2{fill:#ffffff;stroke:#f47230} .hollow2{fill:#ffffff;stroke:#f47230} .band{fill:#e7e7e7} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .arrow{fill:#666666} .edge{stroke:#666666;fill:none} @media (prefers-color-scheme: dark){.bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .s1{fill:#338ced} .s2{fill:#e76624} .st1{stroke:#338ced;fill:none} .st2{stroke:#e76624;fill:none} .stn{stroke:#474747;fill:none} .box{fill:#191919;stroke:#474747} .box1{fill:#191919;stroke:#338ced} .box2{fill:#191919;stroke:#e76624} .hollow2{fill:#191919;stroke:#e76624} .band{fill:#303030} .grid{stroke:#303030} .axis{stroke:#474747} .arrow{fill:#9c9c9c} .edge{stroke:#9c9c9c;fill:none}}</style>
+<title id="t">Point-in-time join for one observation (conceptual, from a tested fixture)</title>
+<desc id="d">Observation at t = 30 hours with cutoff 30 hours. e1 and e2 are counted. e3 happened at 30 hours but became available at 31 hours, so it is excluded. e4 happened at 40 hours, after t. The correction of e1 to 15 became known at 33 hours, so the original value 10 is used. Result: cnt_24h = 2, latest_amount = 20.0, sum_48h = 30.0.</desc>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrow" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+<rect class="bg" width="960" height="360"/>
+<text class="ink" x="16.0" y="24.0" font-size="14" font-weight="600">Point-in-time join for one observation</text>
+<text class="ink2" x="16.0" y="44.0" font-size="11">Conceptual drawing of the fixture asserted in tests/oracle/test_point_in_time.py (hours since an arbitrary origin)</text>
+<rect class="band" x="269.5" y="74" width="278.2" height="188" rx="3"/>
+<text class="ink2" x="275.5" y="86.0" font-size="11">cnt_24h window (6h, 30h]</text>
+<line class="axis" x1="200.0" x2="200.0" y1="262" y2="267"/>
+<text class="ink2" x="200.0" y="280.0" font-size="11" text-anchor="middle">0h</text>
+<line class="axis" x1="258.0" x2="258.0" y1="262" y2="267"/>
+<text class="ink2" x="258.0" y="280.0" font-size="11" text-anchor="middle">5h</text>
+<line class="axis" x1="315.9" x2="315.9" y1="262" y2="267"/>
+<text class="ink2" x="315.9" y="280.0" font-size="11" text-anchor="middle">10h</text>
+<line class="axis" x1="373.9" x2="373.9" y1="262" y2="267"/>
+<text class="ink2" x="373.9" y="280.0" font-size="11" text-anchor="middle">15h</text>
+<line class="axis" x1="431.8" x2="431.8" y1="262" y2="267"/>
+<text class="ink2" x="431.8" y="280.0" font-size="11" text-anchor="middle">20h</text>
+<line class="axis" x1="489.8" x2="489.8" y1="262" y2="267"/>
+<text class="ink2" x="489.8" y="280.0" font-size="11" text-anchor="middle">25h</text>
+<line class="axis" x1="547.7" x2="547.7" y1="262" y2="267"/>
+<text class="ink2" x="547.7" y="280.0" font-size="11" text-anchor="middle">30h</text>
+<line class="axis" x1="605.7" x2="605.7" y1="262" y2="267"/>
+<text class="ink2" x="605.7" y="280.0" font-size="11" text-anchor="middle">35h</text>
+<line class="axis" x1="663.6" x2="663.6" y1="262" y2="267"/>
+<text class="ink2" x="663.6" y="280.0" font-size="11" text-anchor="middle">40h</text>
+<line class="axis" x1="200" x2="710.0" y1="262" y2="262"/>
+<line class="st1" x1="547.7" x2="547.7" y1="62" y2="262" stroke-width="2"/>
+<text class="ink" x="553.7" y="70.0" font-size="11" font-weight="600">t = cutoff = 30h</text>
+<text class="ink" x="186.0" y="113.0" font-size="12" text-anchor="end">e1  amount 10</text>
+<circle class="s1" cx="315.9" cy="109.0" r="6"/>
+<text class="ink" x="726.0" y="113.0" font-size="12">counted</text>
+<text class="ink" x="186.0" y="147.0" font-size="12" text-anchor="end">e2  amount 20</text>
+<circle class="s1" cx="431.8" cy="143.0" r="6"/>
+<text class="ink" x="726.0" y="147.0" font-size="12">counted, latest value</text>
+<text class="ink" x="186.0" y="181.0" font-size="12" text-anchor="end">e3  amount 30</text>
+<line class="st2" x1="547.7" x2="559.3" y1="177.0" y2="177.0" stroke-width="2" stroke-dasharray="4 3"/>
+<line class="st2" x1="559.3" x2="559.3" y1="170.0" y2="184.0" stroke-width="2"/>
+<circle class="hollow2" cx="547.7" cy="177.0" r="6" stroke-width="2"/>
+<text class="ink2" x="726.0" y="181.0" font-size="12">excluded: available only at 31h</text>
+<text class="ink" x="186.0" y="215.0" font-size="12" text-anchor="end">e4  amount 40</text>
+<circle class="hollow2" cx="663.6" cy="211.0" r="6" stroke-width="2"/>
+<text class="ink2" x="726.0" y="215.0" font-size="12">excluded: after t</text>
+<text class="ink" x="186.0" y="249.0" font-size="12" text-anchor="end">e1 corrected to 15</text>
+<line class="st2" x1="315.9" x2="582.5" y1="245.0" y2="245.0" stroke-width="2" stroke-dasharray="4 3"/>
+<line class="st2" x1="582.5" x2="582.5" y1="238.0" y2="252.0" stroke-width="2"/>
+<circle class="hollow2" cx="315.9" cy="245.0" r="6" stroke-width="2"/>
+<text class="ink2" x="726.0" y="249.0" font-size="12">excluded: correction known at 33h</text>
+<circle class="s1" cx="206" cy="302" r="6"/>
+<text class="ink2" x="218.0" y="306.0" font-size="11">visible at the cutoff</text>
+<circle class="hollow2" cx="376" cy="302" r="6" stroke-width="2"/>
+<text class="ink2" x="388.0" y="306.0" font-size="11">not visible (future, or not yet available)</text>
+<line class="st2" x1="652" x2="682" y1="302" y2="302" stroke-width="2" stroke-dasharray="4 3"/>
+<text class="ink2" x="690.0" y="306.0" font-size="11">event time to availability time</text>
+<text class="ink" x="16.0" y="344.0" font-size="12" font-weight="600">Result at t = 30h:  cnt_24h = 2  ·  latest_amount = 20.0  ·  sum_48h = 30.0.  A latest-values join without the cutoff would use e4 and the correction.</text>
+</svg>

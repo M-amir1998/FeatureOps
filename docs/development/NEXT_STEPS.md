@@ -4,18 +4,16 @@ On resume: `git status`, `git log --oneline -5`, `git ls-remote origin main`,
 then `uv sync --frozen` and `uv run python scripts/ci.py`.
 
 Done: M1-M11, M12-M14 as roadmap docs, M15 benchmarks, tzdata dependency
-fix, M16 CI and deployment profiles (Jenkinsfile/Docker written, not run).
+fix, M16 CI and deployment profiles (Jenkinsfile/Docker written, not run),
+M17 docs and README figures (`uv run python scripts/render_assets.py`
+regenerates them).
 
-Next smallest task: M17 docs. `scripts/render_assets.py` (uncommitted draft)
-regenerates docs/assets/{architecture,point_in_time,lineage,drift}.svg and
-docs/assets/manifest.json from a fresh demo run. Then README rewrite with
-numbers taken from result files, architecture/ADRs/API/runbooks,
-SECURITY.md, CONTRIBUTING.md, docs/interview-guide.md; fix docs/benchmarks.md
-(the seed is in metrics.json, not manifest.json); re-run the README
-quickstart verbatim (`--clock-at` value). Then M18: fresh clone,
+Next smallest task: M18 release readiness. Fresh clone into a temp dir,
 `uv sync --frozen && uv run python scripts/ci.py --all` as the one
-uninterrupted run to quote, version bump in pyproject.toml and __init__.py
-plus `uv lock`, tag v0.1.0 only if gates pass.
+uninterrupted run to quote (test counts from its JUnit XML in reports/);
+README quickstart verbatim; version bump to 0.1.0 in pyproject.toml and
+src/featureops/__init__.py plus `uv lock`; tag v0.1.0 only if every
+required stage passes.
 
 Free disk is 18.9 GiB (below the 20 GiB warning): keep generated data small;
 do not run the large benchmark profile on this host.

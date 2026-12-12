@@ -71,6 +71,18 @@ tested behavior only.
   filesystem and resource caps (written, not built). docs/deployment.md.
 - `scripts/precommit_check.py --all` scans every tracked file.
 
+- Documentation: README with quickstart, measured demo and benchmark
+  numbers, status and limitations; docs/architecture.md, eight ADRs,
+  docs/api.md, docs/runbooks.md (ten incidents), docs/interview-guide.md
+  (twenty questions mapped to code and tests, five walkthroughs run on the
+  dev host), SECURITY.md with a threat model, CONTRIBUTING.md; monitoring
+  score interpretation and end-to-end missing-value handling.
+- `scripts/render_assets.py` regenerates the README figures (architecture,
+  point-in-time fixture, lineage, drift) from a fresh demo run and records
+  in docs/assets/manifest.json whether each one is measured or conceptual.
+- `demo run` records `serve_clock_at` in its summary and prints the matching
+  `featureops serve --clock-at` command; an e2e test serves at that clock.
+
 ### Security
 - The API body limit only checked `Content-Length`; a chunked body bypassed
   it. It now uses FastAPI's byte-counting `max_body_size`.
@@ -81,6 +93,9 @@ tested behavior only.
   longer include absolute paths.
 
 ### Fixed
+- The README serve example used `--clock-at 2026-02-23T07:00:00Z`, which is
+  before the demo's last generation and was rejected as time travel. The
+  README, compose file and docs now use the clock the demo prints.
 - `tzdata` was not a declared dependency. On Windows, where Python's
   `zoneinfo` has no system time-zone database, pyarrow's timezone handling
   needs it; it was present on the dev host only because the optional `viz`
