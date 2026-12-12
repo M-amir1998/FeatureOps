@@ -50,12 +50,27 @@ def staged_files() -> list[str]:
     return [line for line in out.stdout.splitlines() if line.strip()]
 
 
-def main() -> int:
+def host_patterns() -> list[re.Pattern[str]]:
+    """Patterns for this machine's home directory and account name."""
     user = getpass.getuser()
     home = str(Path.home())
     dynamic = [re.compile(re.escape(home), re.IGNORECASE)]
     if len(user) >= 4:
         dynamic.append(re.compile(r"\b" + re.escape(user) + r"\b", re.IGNORECASE))
+    return dynamic
+
+
+def first_private_match(text: str, extra: list[re.Pattern[str]] | None = None) -> int | None:
+    """1-based line of the first private-path/secret match in ``text``, else None."""
+    for pat in GENERIC_PATTERNS + (extra or []):
+        m = pat.search(text)
+        if m:
+            return text.count("\n", 0, m.start()) + 1
+    return None
+
+
+def main() -> int:
+    dynamic = host_patterns()
     problems: list[str] = []
     for name in staged_files():
         path = Path(name)
@@ -74,12 +89,9 @@ def main() -> int:
             continue
         if name == "scripts/precommit_check.py":
             continue
-        for pat in GENERIC_PATTERNS + dynamic:
-            m = pat.search(text)
-            if m:
-                line = text.count("\n", 0, m.start()) + 1
-                problems.append(f"{name}:{line}: matches private/secret pattern")
-                break
+        line = first_private_match(text, dynamic)
+        if line is not None:
+            problems.append(f"{name}:{line}: matches private/secret pattern")
     if problems:
         print("precommit_check: FAILED")
         for p in problems:

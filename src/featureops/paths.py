@@ -37,7 +37,7 @@ def safe_join(root: Path, *parts: str) -> Path:
     """Join ``parts`` under ``root`` and verify the resolved path stays inside it."""
     root_resolved = root.resolve()
     for part in parts:
-        if not part or part.startswith(("/", "\\")) or ":" in part:
+        if not part or part.startswith(("/", "\\")) or ":" in part or "\x00" in part:
             raise PathPolicyError(f"unsafe path component {part!r}")
         if any(seg in ("..", "") for seg in re.split(r"[\\/]", part)):
             raise PathPolicyError(f"unsafe path component {part!r}")

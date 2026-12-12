@@ -8,7 +8,10 @@ Semantics
   input changes every downstream key.
 * The run id is the digest of (pipeline, version, parameters): submitting the
   same parameters again addresses the same run. A succeeded run is returned
-  as is; an unfinished one is resumed.
+  as is, after its ``verify`` hooks still accept the recorded outputs; if an
+  output was lost or damaged since (a deleted or corrupted file), the run is
+  re-opened and exactly those tasks re-execute (audited as
+  ``pipeline.repair``). An unfinished run is resumed.
 * State lives in the registry (``pipeline_runs``, ``task_runs``); every
   transition is its own committed transaction, so a killed process leaves a
   truthful record (``running`` tasks are re-executed on resume - tasks are
@@ -204,9 +207,15 @@ class PipelineRunner:
                 if existing["config_digest"] != content_digest(spec.identity_params()):
                     raise ConflictError(f"run {run_id} exists with different parameters")
                 if existing["status"] == "succeeded":
-                    report = self.status(run_id)
-                    report.status = "already_succeeded"
-                    return report
+                    damaged = self._damaged_outputs(order, run_id, keys)
+                    if not damaged:
+                        report = self.status(run_id)
+                        report.status = "already_succeeded"
+                        return report
+                    # an output this run produced was lost or damaged afterwards:
+                    # re-open the run; the loop below re-executes exactly those tasks
+                    with self.p.registry.tx() as tx:
+                        tx.audit("pipeline.repair", run_id, {"tasks": damaged})
             self._start_run(spec, run_id, keys)
             outputs: dict[str, dict[str, Any]] = {}
             failed: set[str] = set()
@@ -352,6 +361,17 @@ class PipelineRunner:
             maybe_fail(f"pipeline.after.{t.name}")
             return True, out
         raise AssertionError("unreachable")
+
+    def _damaged_outputs(self, order: list[Task], run_id: str, keys: dict[str, str]) -> list[str]:
+        """Succeeded tasks with a ``verify`` hook whose recorded output fails it."""
+        damaged = []
+        for t in order:
+            if t.verify is None:
+                continue
+            rec = self._task_row(run_id, t.name)
+            if rec is None or rec.task_key != keys[t.name] or not self._verified(t, rec.output):
+                damaged.append(t.name)
+        return damaged
 
     def _verified(self, t: Task, output: dict[str, Any] | None) -> bool:
         if output is None:

@@ -97,3 +97,10 @@ class TransientError(FeatureOpsError):
 class LeakageError(FeatureOpsError):
     code = "leakage_detected"
     exit_code = 12
+
+
+class InsufficientDiskError(FeatureOpsError):
+    """Not enough free disk space to write an artifact plus the safety headroom."""
+
+    code = "insufficient_disk"
+    exit_code = 13

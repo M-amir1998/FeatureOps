@@ -10,10 +10,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from featureops.errors import InvalidInputError
+from featureops.yamlsafe import load_yaml_file
 
 MAX_CONFIG_BYTES = 256 * 1024
 
@@ -90,10 +90,7 @@ class FeatureOpsConfig(_Strict):
 def load_config(path: Path) -> FeatureOpsConfig:
     if not path.is_file():
         raise InvalidInputError(f"config file not found: {path.name}")
-    if path.stat().st_size > MAX_CONFIG_BYTES:
-        raise InvalidInputError("config file too large")
-    with path.open("r", encoding="utf-8") as fh:
-        raw = yaml.safe_load(fh)
+    raw = load_yaml_file(path, max_bytes=MAX_CONFIG_BYTES)
     if not isinstance(raw, dict):
         raise InvalidInputError("config root must be a mapping")
     try:

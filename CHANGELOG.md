@@ -42,6 +42,24 @@ tested behavior only.
 - Atomic renames retry briefly on Windows `PermissionError` (observed once
   on the dev host during a demo run; the handle holder was not identified).
 
+- Reliability: failure-injection matrix (raise and kill modes) proving
+  crash-then-recover converges to clean-run identities; `featureops verify`
+  workspace integrity scan; `featureops timeline` incident timeline from the
+  audit log, online switch log and pipeline tasks (inferred rows labelled);
+  `featureops online reconcile`; free-space guard (`insufficient_disk`, exit
+  13) before snapshot, dataset and backfill writes; resubmitting a succeeded
+  run re-verifies its outputs and repairs damaged derived ones
+  (`pipeline.repair`); security test suite; docs/reliability.md.
+
+### Security
+- The API body limit only checked `Content-Length`; a chunked body bypassed
+  it. It now uses FastAPI's byte-counting `max_body_size`.
+- A non-ASCII `Authorization` header raised a server error (500) in token
+  comparison; tokens are now compared as bytes (401).
+- Manifest path checks now refuse NUL bytes.
+- YAML loading refuses anchors/aliases, and YAML errors are typed and no
+  longer include absolute paths.
+
 ### Fixed
 - File pruning by event time could hide a higher revision stored in another
   month's file, letting a superseded revision count again (point-in-time
@@ -63,3 +81,7 @@ tested behavior only.
   now uses the file digest only.
 - A monitor `row_count` check on a window smaller than `min_sample_size`
   reported ok; it now warns.
+- A crash between the online publish and the registry update left no audit
+  event for that publish; the repair (retry or reconcile) now records
+  `materialize.publish_recovered`, and a normal publish writes status and
+  audit event in one transaction.

@@ -290,6 +290,51 @@ class Registry:
             ).fetchone()
         return None if row is None else str(row[0])
 
+    def audit_events(
+        self, *, since: str | None = None, until: str | None = None, limit: int = 10_000
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Audit events in insertion order within ``[since, until]``.
+
+        Returns ``(events, truncated)``; ``truncated`` is true if more than
+        ``limit`` events matched, in which case the newest ``limit`` are
+        returned (still in insertion order).
+        """
+        sql = "SELECT seq, kind, object_id, detail, actor, created_at FROM audit_events WHERE 1=1"
+        args: list[Any] = []
+        if since:
+            sql += " AND created_at >= ?"
+            args.append(since)
+        if until:
+            sql += " AND created_at <= ?"
+            args.append(until)
+        sql += " ORDER BY seq DESC LIMIT ?"
+        args.append(int(limit) + 1)
+        with self.read() as conn:
+            rows = conn.execute(sql, tuple(args)).fetchall()
+        truncated = len(rows) > limit
+        rows = rows[:limit][::-1]
+        events = [
+            {
+                "seq": r[0],
+                "kind": r[1],
+                "object_id": r[2],
+                "detail": json.loads(r[3]),
+                "actor": r[4],
+                "created_at": r[5],
+            }
+            for r in rows
+        ]
+        return events, truncated
+
+    def task_runs(self) -> list[dict[str, Any]]:
+        """Last recorded state of every pipeline task (one row per run and task)."""
+        cols = ("run_id", "task", "status", "attempts", "error", "started_at", "finished_at")
+        with self.read() as conn:
+            rows = conn.execute(
+                f"SELECT {', '.join(cols)} FROM task_runs ORDER BY run_id, task"
+            ).fetchall()
+        return [dict(zip(cols, r, strict=True)) for r in rows]
+
     def audit_log(self, limit: int = 100, kind: str | None = None) -> list[dict[str, Any]]:
         sql = "SELECT seq, kind, object_id, detail, actor, created_at FROM audit_events"
         args: tuple[Any, ...] = ()

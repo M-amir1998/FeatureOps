@@ -29,7 +29,7 @@ import pyarrow.parquet as pq
 
 from featureops.errors import InvalidInputError, NotFoundError
 from featureops.failpoints import maybe_fail
-from featureops.fsutil import atomic_replace
+from featureops.fsutil import atomic_replace, ensure_free_space
 from featureops.hashing import canonical_json, file_sha256, short_id
 from featureops.offline.historical import CutoffPolicy
 from featureops.pipelines.definitions import registered_feature_set
@@ -133,6 +133,7 @@ def _run_chunk(ctx: TaskContext, *, index: int, points: list[str]) -> dict[str, 
     out_dir.mkdir(parents=True, exist_ok=True)
     final = out_dir / f"chunk-{index:04d}.parquet"
     tmp = out_dir / f".chunk-{index:04d}.{secrets.token_hex(4)}.tmp"
+    ensure_free_space(out_dir, table.nbytes)
     pq.write_table(table, tmp, compression="zstd")
     maybe_fail("backfill.chunk_written")
     atomic_replace(tmp, final)

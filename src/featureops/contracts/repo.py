@@ -1,4 +1,4 @@
-"""Load a declarative feature repository (YAML, ``safe_load`` only).
+"""Load a declarative feature repository (YAML via :mod:`featureops.yamlsafe`).
 
 Layout::
 
@@ -14,21 +14,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from featureops.contracts.entities import EntityDef
 from featureops.contracts.features import FeatureSetDef
 from featureops.contracts.schema import SourceSchema
 from featureops.errors import InvalidInputError
+from featureops.yamlsafe import load_yaml_file
 
 MAX_YAML_BYTES = 256 * 1024
 
 
 def load_yaml(path: Path) -> Any:
-    if path.stat().st_size > MAX_YAML_BYTES:
-        raise InvalidInputError(f"{path.name} exceeds {MAX_YAML_BYTES} bytes")
-    with path.open("r", encoding="utf-8") as fh:
-        return yaml.safe_load(fh)
+    return load_yaml_file(path, max_bytes=MAX_YAML_BYTES)
 
 
 @dataclass

@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from featureops.contracts.observations import validate_observations
 from featureops.errors import InvalidInputError
+from featureops.fsutil import ensure_free_space
 from featureops.hashing import canonical_json, file_sha256, short_id
 from featureops.locking import WriterLock
 from featureops.offline.historical import (
@@ -210,6 +211,7 @@ def build_training_dataset(
     out_dir = ws.datasets_dir / dataset_id
     out_dir.mkdir(parents=True, exist_ok=True)
     data_path = out_dir / "data.parquet"
+    ensure_free_space(out_dir, table.nbytes)
     pq.write_table(table, data_path)
     manifest = {
         "dataset_id": dataset_id,

@@ -128,3 +128,17 @@ def online_prune(
     with WriterLock(p.ws.lock_path):
         victims = p.online.prune(feature_set, keep=keep, dry_run=not apply)
     emit({"dry_run": not apply, "retired": victims}, True)
+
+
+@online_app.command("reconcile")
+def online_reconcile(feature_set: str, config: Path | None = ConfigOpt) -> None:
+    """Align registry generation status with the online store after an interruption.
+
+    Marks generations the online store already published as published in the
+    registry (audited as ``materialize.publish_recovered``) and lists
+    abandoned staging generations (never served; ``prune --apply`` removes them).
+    """
+    p = platform_from(config)
+    with WriterLock(p.ws.lock_path):
+        res = p.materializer.reconcile(feature_set)
+    emit(res, True)

@@ -3,7 +3,11 @@
 Routes are synchronous ``def`` handlers, so FastAPI runs them in its bounded
 thread pool and DuckDB/SQLite/scikit-learn work never blocks the event loop.
 Binds to localhost by default. If ``auth_token`` is set, feature retrieval,
-prediction and model metadata require ``Authorization: Bearer <token>``.
+prediction and model metadata require ``Authorization: Bearer <token>``
+(compared in constant time, as bytes). Request bodies are capped at
+``MAX_BODY_BYTES`` (FastAPI's ``max_body_size``) whether or not a
+``Content-Length`` header is sent: streamed (chunked) bodies are counted as
+they arrive.
 No route executes user SQL, accepts model uploads or exposes historical
 retrieval.
 """
@@ -18,6 +22,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from featureops import __version__
 from featureops.errors import (
@@ -76,22 +81,26 @@ def create_app(
         title="FeatureOps",
         version=__version__,
         description="Feature retrieval and prediction (synthetic demo data).",
+        # enforced on the bytes received, so chunked bodies without a
+        # Content-Length header are capped too
+        max_body_size=MAX_BODY_BYTES,
     )
     app.state.service = service
     app.state.metrics = metrics
 
+    expected = f"Bearer {auth_token}".encode() if auth_token is not None else b""
+
     def require_auth(authorization: str | None = Header(default=None)) -> None:
         if auth_token is None:
             return
-        expected = f"Bearer {auth_token}"
-        if authorization is None or not hmac.compare_digest(authorization, expected):
+        # header values arrive latin-1 decoded; compare bytes so non-ASCII input
+        # is a plain mismatch (compare_digest raises TypeError on non-ASCII str)
+        given = authorization.encode("latin-1", errors="replace") if authorization else b""
+        if not authorization or not hmac.compare_digest(given, expected):
             raise HTTPException(status_code=401, detail="unauthorized")
 
     @app.middleware("http")
-    async def bound_and_measure(request: Request, call_next: Any) -> Any:
-        length = request.headers.get("content-length")
-        if length is not None and (not length.isdigit() or int(length) > MAX_BODY_BYTES):
-            return JSONResponse({"error": "payload_too_large"}, status_code=413)
+    async def measure(request: Request, call_next: Any) -> Any:
         start = time.monotonic()
         response = await call_next(request)
         route = request.scope.get("route")
@@ -99,6 +108,12 @@ def create_app(
         metrics.inc("featureops_http_requests_total", route=path, status=str(response.status_code))
         metrics.observe("featureops_http_request_seconds", time.monotonic() - start, route=path)
         return response
+
+    @app.exception_handler(StarletteHTTPException)
+    def handle_http(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            {"error": str(exc.detail)}, status_code=exc.status_code, headers=exc.headers
+        )
 
     @app.exception_handler(FeatureOpsError)
     def handle(_: Request, exc: FeatureOpsError) -> JSONResponse:

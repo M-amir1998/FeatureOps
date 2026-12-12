@@ -198,6 +198,8 @@ class Materializer:
         current = self.online.current(fsv)
         existing = self.online.find_generation(gen_id)
         if existing is not None and existing.status == "published":
+            # A retry after a crash between online publish and registry update
+            # repairs the registry and records the repair in the audit log.
             self._record(
                 reg,
                 gen_id,
@@ -207,6 +209,7 @@ class Materializer:
                     "checksum": existing.checksum,
                 },
                 "published",
+                recovered_via="retry",
             )
             return MaterializationReport(
                 gen_id,
@@ -297,19 +300,19 @@ class Materializer:
             allow_backwards=allow_backwards,
         )
         maybe_fail("materialize.after_publish")
-        self._record(reg, gen_id, {**manifest, "row_count": n, "checksum": checksum}, "published")
-        with self.registry.tx() as tx:
-            tx.audit(
-                "materialize.publish",
-                gen_id,
-                {
-                    "feature_set_version": fsv,
-                    "snapshot_id": snap_id,
-                    "as_of": iso(as_of),
-                    "rows": n,
-                    "previous": current.generation_id if current else None,
-                },
-            )
+        self._record(
+            reg,
+            gen_id,
+            {**manifest, "row_count": n, "checksum": checksum},
+            "published",
+            audit={
+                "feature_set_version": fsv,
+                "snapshot_id": snap_id,
+                "as_of": iso(as_of),
+                "rows": n,
+                "previous": current.generation_id if current else None,
+            },
+        )
         return MaterializationReport(
             gen_id,
             fsv,
@@ -323,8 +326,22 @@ class Materializer:
         )
 
     def _record(
-        self, reg: RegisteredFeatureSet, gen_id: str, manifest: dict[str, Any] | None, status: str
+        self,
+        reg: RegisteredFeatureSet,
+        gen_id: str,
+        manifest: dict[str, Any] | None,
+        status: str,
+        *,
+        audit: dict[str, Any] | None = None,
+        recovered_via: str | None = None,
     ) -> None:
+        """Upsert the generation object and status in one transaction.
+
+        ``audit`` records a normal publish. ``recovered_via`` records a
+        ``materialize.publish_recovered`` event, only if this call is what moves
+        the registry status to ``published`` (the online store had already
+        published the generation).
+        """
         with self.registry.tx() as tx:
             if manifest is not None:
                 identity = {
@@ -338,8 +355,22 @@ class Materializer:
                     )
                 }
                 tx.put_object(GEN_KIND, gen_id, manifest, name=reg.version_id, identity=identity)
-            if tx.get_status(GEN_KIND, gen_id) != status:
+            changed = tx.get_status(GEN_KIND, gen_id) != status
+            if changed:
                 tx.set_status(GEN_KIND, gen_id, status)
+            if audit is not None:
+                tx.audit("materialize.publish", gen_id, audit)
+            elif recovered_via is not None and changed and status == "published":
+                tx.audit(
+                    "materialize.publish_recovered",
+                    gen_id,
+                    {
+                        "feature_set_version": reg.version_id,
+                        "via": recovered_via,
+                        "rows": (manifest or {}).get("row_count"),
+                        "checksum": (manifest or {}).get("checksum"),
+                    },
+                )
 
     def reconcile(self, feature_set_version: str) -> dict[str, list[str]]:
         """Align registry generation status with the online store (serving authority)."""
@@ -353,6 +384,7 @@ class Materializer:
                     gen.generation_id,
                     {**gen.manifest, "row_count": gen.row_count, "checksum": gen.checksum},
                     "published",
+                    recovered_via="reconcile",
                 )
                 fixed.append(gen.generation_id)
             elif gen.status == "staging":

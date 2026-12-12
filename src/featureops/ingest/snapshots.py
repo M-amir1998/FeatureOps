@@ -46,7 +46,7 @@ from featureops.contracts.events import QUARANTINE_SAMPLE, validate_events
 from featureops.contracts.schema import SourceSchema
 from featureops.errors import ConflictError, IntegrityError, InvalidInputError, NotFoundError
 from featureops.failpoints import maybe_fail
-from featureops.fsutil import atomic_replace
+from featureops.fsutil import atomic_replace, ensure_free_space
 from featureops.hashing import file_sha256, short_id
 from featureops.locking import WriterLock
 from featureops.offline.duck import duck
@@ -437,6 +437,7 @@ class SnapshotStore:
             ]
         )
         month = pc.strftime(rows.column("event_time"), format="%Y-%m")
+        ensure_free_space(self.ws.staging_dir, rows.nbytes)  # in-memory size bounds the file
         staging = self.ws.staging_dir / f"{segment_id}.{secrets.token_hex(4)}"
         staging.mkdir(parents=True)
         final = self.ws.sources_dir / schema.source_id / "segments" / segment_id

@@ -79,6 +79,7 @@ def _register_subcommands() -> None:
         model_cmds,
         monitor_cmds,
         online_cmds,
+        ops_cmds,
         pipeline_cmds,
         registry_cmds,
     )

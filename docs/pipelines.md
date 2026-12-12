@@ -16,7 +16,12 @@ It is local and single-writer by design; it is not a scheduler. Scheduling
 Behaviour, each covered by `tests/integration/test_pipelines.py`:
 
 * **Duplicate submission**: a succeeded run is returned as `already_succeeded`
-  and nothing executes.
+  and nothing executes, provided every task's `verify` hook still accepts its
+  recorded output. If an output was lost or damaged since (for example a
+  corrupted backfill chunk), the run is re-opened, audited as
+  `pipeline.repair`, and exactly those tasks re-execute. Immutable artifacts
+  (datasets, training runs) are never rewritten, so their repair fails
+  closed (see `docs/reliability.md`).
 * **Resume**: `pipeline resume <run_id>`, or submitting the same parameters
   again, re-executes only tasks that are not `succeeded`. Tasks left
   `running` by a killed process are re-executed; this is safe because every

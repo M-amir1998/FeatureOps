@@ -413,6 +413,16 @@ class SQLiteOnlineStore:
             ).fetchall()
         return [dict(zip(("seq", "from", "to", "action", "at"), r, strict=True)) for r in rows]
 
+    def switch_events(self) -> list[dict[str, Any]]:
+        """Every pointer switch for every feature set version, in commit order."""
+        with self._tx("DEFERRED") as conn:
+            rows = conn.execute(
+                "SELECT seq, feature_set_version, from_generation, to_generation, action, at "
+                "FROM switch_log ORDER BY seq"
+            ).fetchall()
+        cols = ("seq", "feature_set_version", "from", "to", "action", "at")
+        return [dict(zip(cols, r, strict=True)) for r in rows]
+
     # ---- reads -------------------------------------------------------------
     def get_features(
         self,
