@@ -19,7 +19,6 @@ per chunk of time points under ``backfills/<backfill_id>/``.
 from __future__ import annotations
 
 import datetime as dt
-import os
 import secrets
 import shutil
 from functools import partial
@@ -30,6 +29,7 @@ import pyarrow.parquet as pq
 
 from featureops.errors import InvalidInputError, NotFoundError
 from featureops.failpoints import maybe_fail
+from featureops.fsutil import atomic_replace
 from featureops.hashing import canonical_json, file_sha256, short_id
 from featureops.offline.historical import CutoffPolicy
 from featureops.pipelines.definitions import registered_feature_set
@@ -135,7 +135,7 @@ def _run_chunk(ctx: TaskContext, *, index: int, points: list[str]) -> dict[str, 
     tmp = out_dir / f".chunk-{index:04d}.{secrets.token_hex(4)}.tmp"
     pq.write_table(table, tmp, compression="zstd")
     maybe_fail("backfill.chunk_written")
-    os.replace(tmp, final)
+    atomic_replace(tmp, final)
     return {
         "index": index,
         "path": p.ws.rel(final),

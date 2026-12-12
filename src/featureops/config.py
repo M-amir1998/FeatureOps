@@ -60,9 +60,10 @@ class MonitoringSettings(_Strict):
     categorical_tvd_alert: float = 0.15
     null_rate_delta_alert: float = 0.10
     max_generation_age: str = "36h"
-    max_source_lag: str = "6h"
+    max_source_lag: str = "30h"  # daily batches: 24h period + ingestion grace
     late_arrival_threshold: str = "2h"
     max_late_ratio: float = 0.30
+    max_quarantine_ratio: float = 0.02
     min_sample_size: int = 200
 
 

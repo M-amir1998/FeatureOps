@@ -34,6 +34,14 @@ tested behavior only.
   transient-only retries; `refresh`/`train` pipelines; chunked resumable
   backfills with dry-run; `featureops pipeline` and `featureops backfill`.
 - Writer lock is re-entrant per path and thread across lock objects.
+- Monitoring: frozen reference profiles with a warm-up truncation guard;
+  freshness, source, quality and drift checks; static JSON/Markdown/HTML
+  reports; `featureops monitor reference|run`; optional `monitor` task in the
+  refresh pipeline; demo week 3 shows a clean no-shift control and alerts on
+  the injected drift.
+- Atomic renames retry briefly on Windows sharing violations
+  (`PermissionError` from a scanner holding a fresh file), observed on the
+  dev host during a demo run.
 
 ### Fixed
 - File pruning by event time could hide a higher revision stored in another

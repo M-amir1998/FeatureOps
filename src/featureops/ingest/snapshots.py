@@ -31,7 +31,6 @@ refuse cutoffs beyond W.
 from __future__ import annotations
 
 import datetime as dt
-import os
 import secrets
 import shutil
 from dataclasses import asdict, dataclass, field
@@ -47,6 +46,7 @@ from featureops.contracts.events import QUARANTINE_SAMPLE, validate_events
 from featureops.contracts.schema import SourceSchema
 from featureops.errors import ConflictError, IntegrityError, InvalidInputError, NotFoundError
 from featureops.failpoints import maybe_fail
+from featureops.fsutil import atomic_replace
 from featureops.hashing import file_sha256, short_id
 from featureops.locking import WriterLock
 from featureops.offline.duck import duck
@@ -464,7 +464,7 @@ class SnapshotStore:
                 raise ConflictError(f"segment {segment_id} already committed")
             shutil.rmtree(final)  # orphan from an interrupted run; owned by us, unreferenced
         final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staging, final)
+        atomic_replace(staging, final)
         files = []
         for fm in files_meta:
             files.append(

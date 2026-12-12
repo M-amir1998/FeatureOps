@@ -3,4 +3,4 @@
 On resume: `git status`, `git log --oneline -5`, `git ls-remote origin main`,
 then `uv sync` and `uv run python scripts/ci.py`.
 
-Next smallest task: milestone 10 — monitoring: data quality, freshness/watermark lag, late arrivals, PSI (frozen bins from the training dataset), categorical TVD, missingness drift; drift window is days 49-56 of the demo (materialize a later generation as the current window); JSON/Markdown/HTML report; `featureops monitor run`; no-shift control.
+Next smallest task: milestone 11 — reliability: consolidate failure-injection matrix (ingest/materialize/pipeline/backfill failpoints, kill -9 subprocess cases), corrupted-artifact detection, disk-guard behaviour, security tests (path traversal, auth, payload limits, YAML limits), and a recorded incident timeline from registry audit events (`featureops timeline`). Then M12-14 roadmap docs, M15 benchmarks.

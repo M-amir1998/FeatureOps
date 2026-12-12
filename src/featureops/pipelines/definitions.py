@@ -41,6 +41,7 @@ def refresh_params(
     snapshot_id: str | None = None,
     as_of: dt.datetime | None = None,
     parity_sample: int = 500,
+    reference_id: str | None = None,
 ) -> dict[str, Any]:
     reg = p.features.get(feature_set)
     snap_id = snapshot_id or p.snapshots.head(reg.definition.source)
@@ -53,6 +54,7 @@ def refresh_params(
         "snapshot_id": snap_id,
         "as_of": iso(ensure_utc(as_of) if as_of is not None else snap.watermark),
         "parity_sample": int(parity_sample),
+        **({"reference_id": reference_id} if reference_id else {}),
     }
 
 
@@ -109,8 +111,35 @@ def _parity(ctx: TaskContext) -> dict[str, Any]:
     return out
 
 
+def _monitor(ctx: TaskContext) -> dict[str, Any]:
+    """Monitor the new generation; alerts are reported, they do not fail the run."""
+    from featureops.monitoring.monitor import run_monitor
+
+    rep = run_monitor(
+        ctx.platform,
+        ctx.params["reference_id"],
+        generation_id=ctx.upstream["materialize"]["generation_id"],
+    )
+    return {
+        "report_id": rep.report_id,
+        "status": rep.status,
+        "counts": rep.counts,
+        "alerts": [f"{c.category}/{c.name}/{c.feature or '-'}" for c in rep.alerts()],
+    }
+
+
 def build_refresh(params: dict[str, Any]) -> PipelineSpec:
     snap = {"snapshot_id": params["snapshot_id"]}
+    monitor: tuple[Task, ...] = ()
+    if params.get("reference_id"):
+        monitor = (
+            Task(
+                "monitor",
+                _monitor,
+                deps=("materialize", "parity"),
+                inputs={"reference_id": params["reference_id"]},
+            ),
+        )
     return PipelineSpec(
         "refresh",
         1,
@@ -135,6 +164,7 @@ def build_refresh(params: dict[str, Any]) -> PipelineSpec:
                 deps=("materialize",),
                 inputs={"sample": params["parity_sample"]},
             ),
+            *monitor,
         ),
     )
 

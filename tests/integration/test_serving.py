@@ -57,7 +57,8 @@ def test_predict_matches_direct_frozen_model_call(demo: dict[str, Any]) -> None:
     )
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["generation_id"] == demo["generation_g2"]["generation_id"]
+    # the demo ends with the week-3 refresh pipeline: G3 is the current generation
+    assert body["generation_id"] == demo["monitoring"]["generation_g3"]["generation_id"]
     assert body["predictions"][2]["reason_codes"] == ["missing_entity_empty_history"]
     rm = ReleaseManager(p)
     manifest = rm.bundle(body["bundle_id"])
@@ -109,7 +110,8 @@ def test_feature_retrieval_and_errors(demo: dict[str, Any]) -> None:
 def test_time_travel_and_staleness_are_rejected(demo: dict[str, Any]) -> None:
     p: Platform = demo["_platform"]
     c = _client(p)
-    gen_asof = dt.datetime.fromisoformat(demo["generation_g2"]["as_of"].replace("Z", "+00:00"))
+    current = demo["monitoring"]["generation_g3"]
+    gen_asof = dt.datetime.fromisoformat(current["as_of"].replace("Z", "+00:00"))
     early = (gen_asof - dt.timedelta(hours=1)).isoformat()
     assert (
         c.post(

@@ -320,6 +320,9 @@ def run_demo(
         f"problems={len(lin['problems'])}"
     )
 
+    # ---- week 3 (drift starts on day 49): refresh pipeline with monitoring
+    summary["monitoring"] = _monitoring_stage(p, data, sc, ds.dataset_id, g1, t0, log)
+
     out = p.ws.results_dir / "demo"
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(
@@ -328,3 +331,58 @@ def run_demo(
     log(f"[done] summary -> {p.ws.rel(out / 'summary.json')} (workspace-relative)")
     summary["_platform"] = p
     return summary
+
+
+def _monitoring_stage(
+    p: Platform,
+    data: SyntheticData,
+    sc: ScenarioConfig,
+    dataset_id: str,
+    g1: Any,
+    t0: dt.datetime,
+    log: Callable[[str], None],
+) -> dict[str, Any]:
+    from featureops.monitoring.monitor import build_reference, run_monitor
+    from featureops.pipelines.definitions import build_refresh, refresh_params
+    from featureops.pipelines.runner import PipelineRunner
+
+    assert isinstance(p.clock, FixedClock)
+    train_ref = build_reference(p, dataset_id, split="train")
+    ref = build_reference(p, dataset_id, split="test")
+    log(
+        f"[monitor-reference] train split: {train_ref['warmup']['truncated_fraction']:.0%} of "
+        "rows have truncated 30-day windows (warm-up) -> would read as drift; using test split "
+        f"{ref['reference_id']} ({ref['rows']} rows, truncated "
+        f"{ref['warmup']['truncated_fraction']:.0%})"
+    )
+    control = run_monitor(
+        p, ref["reference_id"], generation_id=g1.generation_id, now=t0 + dt.timedelta(hours=1)
+    )
+    log(f"[monitor] control G1 (pre-drift) status={control.status} alerts={len(control.alerts())}")
+    t2 = sc.start_dt + dt.timedelta(days=sc.days, hours=6)
+    ingest_until(p, data, t2)
+    p.clock.set(t2 + dt.timedelta(hours=1))
+    run = PipelineRunner(p).run(
+        build_refresh(refresh_params(p, FSV, reference_id=ref["reference_id"]))
+    )
+    if run.status != "succeeded":
+        failed: dict[str, object] = {t.task: t.error for t in run.tasks if t.status != "succeeded"}
+        raise FeatureOpsError(f"refresh pipeline {run.run_id} failed", details=failed)
+    mon = run.output("monitor")
+    gen3 = run.output("materialize")
+    log(
+        f"[pipeline] refresh {run.run_id} status={run.status} -> {gen3['generation_id']} "
+        f"as_of={gen3['as_of']}; monitor status={mon['status']} alerts={mon['alerts']}"
+    )
+    return {
+        "reference_id": ref["reference_id"],
+        "train_split_warmup_truncated_fraction": train_ref["warmup"]["truncated_fraction"],
+        "control_g1": {
+            "report_id": control.report_id,
+            "status": control.status,
+            "alerts": [f"{c.category}/{c.name}/{c.feature or '-'}" for c in control.alerts()],
+        },
+        "refresh_run": {"run_id": run.run_id, "status": run.status},
+        "generation_g3": gen3,
+        "drift_report": mon,
+    }

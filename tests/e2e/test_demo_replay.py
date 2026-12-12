@@ -61,6 +61,14 @@ def test_demo_end_to_end_and_replay(tmp_path: Path) -> None:
     assert a["online_rollback_drill"]["prediction_after_rollback_to_g1"] == "stale_feature"
     assert a["model_rollback"]["served_after_rollback"] == a["model_b1"]["bundle_id"]
     assert not a["lineage_b1"]["problems"]
+    mon = a["monitoring"]
+    assert mon["control_g1"]["status"] != "alert"  # no-shift control
+    assert mon["refresh_run"]["status"] == "succeeded"
+    assert mon["drift_report"]["status"] == "alert"
+    # 250 customers: max_cart_value_7d has <200 non-null values, so its PSI is reported as
+    # insufficient_data by design; the channel-mix shift is the robust signal here
+    assert "drift/tvd/last_channel" in mon["drift_report"]["alerts"]
+    assert mon["train_split_warmup_truncated_fraction"] == 1.0
     for key in ("snapshot_t0",):
         assert a[key] == b[key]
     assert a["dataset"]["id"] == b["dataset"]["id"]
