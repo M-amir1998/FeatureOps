@@ -1,0 +1,72 @@
+{
+  "command": "featureops bench run --profile small --profile medium --repeats 3",
+  "created_at_utc": "2026-12-12T15:12:32Z",
+  "environment": {
+    "cpu": "Intel64 Family 6 Model 186 Stepping 3, GenuineIntel",
+    "cpu_at_start": {
+      "base_clock_mhz": 1300,
+      "effective_clock_mhz": 1872,
+      "load_percent": 71,
+      "source": "Win32_Processor + % Processor Performance counter"
+    },
+    "featureops": "0.1.0.dev0",
+    "git": {
+      "commit": "1e4197644001ec9e034771a37500b6f8e11b7431",
+      "dirty": false
+    },
+    "logical_cpus": 12,
+    "machine": "AMD64",
+    "os": "Windows-11",
+    "packages": {
+      "duckdb": "2.0.1",
+      "joblib": "1.6.0",
+      "numpy": "2.5.5",
+      "pyarrow": "26.0.1",
+      "python": "3.12.13",
+      "scikit-learn": "1.10.0",
+      "scipy": "1.18.1"
+    },
+    "ram_gib": 15.6,
+    "timer": "time.perf_counter (monotonic)"
+  },
+  "free_disk_gib_before_profile": {
+    "medium": 19.67,
+    "small": 19.67
+  },
+  "notes": [
+    "Timings are wall-clock (time.perf_counter) on one machine with other applications running; see environment.cpu_at_start.",
+    "Peak RSS is the profile process's peak working set (Windows) or ru_maxrss.",
+    "HTTP numbers are loopback only; they say nothing about network latency."
+  ],
+  "profile_shapes": {
+    "medium": {
+      "days": 56,
+      "n_customers": 1500
+    },
+    "small": {
+      "days": 56,
+      "n_customers": 300
+    }
+  },
+  "profiles_completed": [
+    "small",
+    "medium"
+  ],
+  "profiles_requested": [
+    "small",
+    "medium"
+  ],
+  "repeats": 3,
+  "run_id": "bench_20261212T151232Z",
+  "settings": {
+    "cpu_threads": 2,
+    "duckdb": {
+      "memory_limit": "1GB",
+      "threads": 2
+    },
+    "observation_batch_size": 50000,
+    "online_write_batch": 5000
+  },
+  "skipped": [],
+  "synthetic_data": true
+}

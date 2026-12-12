@@ -54,6 +54,12 @@ tested behavior only.
 - docs/roadmap.md: designs and test plans for the optional Redis, MLflow and
   Airflow adapters (roadmap only; not implemented).
 
+- Benchmarks: `featureops bench run` runs synthetic profiles in separate
+  processes and throwaway workspaces and records environment (commit, CPU
+  clock and load, packages), metrics JSON/CSV, a Markdown report and SVG
+  charts. First committed run (small, medium; 3 repeats) in
+  `results/bench/`, method and findings in docs/benchmarks.md.
+
 ### Security
 - The API body limit only checked `Content-Length`; a chunked body bypassed
   it. It now uses FastAPI's byte-counting `max_body_size`.

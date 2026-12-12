@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-labelledby="t d">
+<style>text{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif} .bg{fill:#ffffff} .s1{fill:#257de0;stroke:#257de0} .s2{fill:#f47230;stroke:#f47230} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} @media (prefers-color-scheme: dark){.bg{fill:#191919} .s1{fill:#338ced;stroke:#338ced} .s2{fill:#e76624;stroke:#e76624} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030} .axis{stroke:#474747}}</style>
+<title id="t">HTTP prediction latency vs concurrency (medium)</title>
+<desc id="d">p50 and p99 latency in milliseconds for POST /v1/predict with one entity, over loopback 127.0.0.1, at each client concurrency. Synthetic data.</desc>
+<rect class="bg" width="640" height="300"/>
+<text class="ink" x="64" y="22" font-size="14" font-weight="600">POST /v1/predict latency, ms (medium, loopback)</text>
+<rect class="s1" x="64" y="34" width="10" height="10" rx="2"/>
+<text class="ink2" x="78" y="43" font-size="12">p50</text>
+<rect class="s2" x="134" y="34" width="10" height="10" rx="2"/>
+<text class="ink2" x="148" y="43" font-size="12">p99</text>
+<line class="grid" x1="64" x2="544" y1="252.0" y2="252.0" stroke-width="1"/>
+<text class="ink2" x="56" y="256.0" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="64" x2="544" y1="205.0" y2="205.0" stroke-width="1"/>
+<text class="ink2" x="56" y="209.0" font-size="11" text-anchor="end">250</text>
+<line class="grid" x1="64" x2="544" y1="158.0" y2="158.0" stroke-width="1"/>
+<text class="ink2" x="56" y="162.0" font-size="11" text-anchor="end">500</text>
+<line class="grid" x1="64" x2="544" y1="111.0" y2="111.0" stroke-width="1"/>
+<text class="ink2" x="56" y="115.0" font-size="11" text-anchor="end">750</text>
+<line class="grid" x1="64" x2="544" y1="64.0" y2="64.0" stroke-width="1"/>
+<text class="ink2" x="56" y="68.0" font-size="11" text-anchor="end">1,000</text>
+<text class="ink2" x="64.0" y="270.0" font-size="12" text-anchor="middle">1 client</text>
+<text class="ink2" x="304.0" y="270.0" font-size="12" text-anchor="middle">4 clients</text>
+<text class="ink2" x="544.0" y="270.0" font-size="12" text-anchor="middle">8 clients</text>
+<polyline class="s1" points="64.0,241.2 304.0,222.7 544.0,207.6" fill="none" stroke-width="2" style="fill:none"/>
+<circle class="s1" cx="64.0" cy="241.2" r="4" stroke="none"><title>p50 at 1: 57.7 ms (n=300)</title></circle>
+<circle class="s1" cx="304.0" cy="222.7" r="4" stroke="none"><title>p50 at 4: 156.0 ms (n=300)</title></circle>
+<circle class="s1" cx="544.0" cy="207.6" r="4" stroke="none"><title>p50 at 8: 236.2 ms (n=296)</title></circle>
+<text class="ink" x="554.0" y="211.6" font-size="12">p50 236.2</text>
+<polyline class="s2" points="64.0,227.5 304.0,187.7 544.0,82.5" fill="none" stroke-width="2" style="fill:none"/>
+<circle class="s2" cx="64.0" cy="227.5" r="4" stroke="none"><title>p99 at 1: 130.2 ms (n=300)</title></circle>
+<circle class="s2" cx="304.0" cy="187.7" r="4" stroke="none"><title>p99 at 4: 342.3 ms (n=300)</title></circle>
+<circle class="s2" cx="544.0" cy="82.5" r="4" stroke="none"><title>p99 at 8: 901.5 ms (n=296)</title></circle>
+<text class="ink" x="554.0" y="86.5" font-size="12">p99 901.5</text>
+<line class="axis" x1="64" x2="544" y1="252" y2="252" stroke-width="1"/>
+</svg>

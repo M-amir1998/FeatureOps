@@ -18,7 +18,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | 12. Redis adapter | roadmap | not implemented or tested (Docker daemon not running on dev host); design and test plan in docs/roadmap.md |
 | 13. MLflow / metadata adapters | roadmap | not implemented; one-way export design (registry stays authoritative) in docs/roadmap.md |
 | 14. Airflow DAG adapter | roadmap | not implemented; CLI-wrapping DAG design and import/scheduler test plan in docs/roadmap.md |
-| 15. Benchmarks | planned | |
+| 15. Benchmarks | tested locally | `featureops bench run`: small and medium profiles measured (3 repeats, synthetic) at commit `1e41976` on a clean tree; SQL vs oracle 0/3,900 mismatches, leaky join 299/300 future rows, parity 0 mismatches, loopback HTTP p50/p99 and req/s at 1/4/8 clients, peak RSS; large profile (about 500k events, estimated) not run because free disk was below 20 GiB. Results in `results/bench/bench_20261212T151232Z/`, method in docs/benchmarks.md |
 | 16. Jenkinsfile + deployment profiles | planned | |
 | 17. Docs + README visuals | planned | |
 | 18. Release readiness | planned | |
@@ -28,6 +28,8 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 - Windows 11, Intel i5-1335U (12 logical CPUs), 15.6 GB RAM, no GPU.
 - Python 3.12.13 (uv-managed, isolated venv), uv 0.11.
 - Free disk on system volume at bootstrap: ~22 GiB (warning threshold 20 GiB) — demo data kept small.
+- Free disk at M15 (2026-12-12): 19.7 GiB, below the 20 GiB warning threshold; large benchmark profile skipped, nothing outside the project deleted.
+- Background CPU load from other applications: 50-70% during M11 tests and the M15 benchmark run (recorded in the benchmark manifest).
 - Docker installed, daemon not running; no Redis/PostgreSQL/Airflow/MLflow services used.
 
 ## Last validated commands
