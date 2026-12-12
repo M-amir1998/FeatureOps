@@ -142,15 +142,35 @@ The large profile was not run because free disk was below 20 GiB.
 
 ## Guarantees and how they are tested
 
+These guarantees hold for recorded timestamps, with one writer per
+workspace. The assumptions behind them are listed in the next section.
+
 | guarantee | evidence |
 |---|---|
 | point-in-time correctness | SQL compared with an independent Python oracle on 80 randomized cases plus hand-written fixtures; 3 deliberately injected SQL bugs were caught |
-| no leakage into training | per-dataset audit (provenance, oracle re-check, label cutoff, split gaps); two leaky negative controls must fail it |
-| no training/serving skew | materialization reuses the retrieval SQL; parity is a release gate |
+| leakage checked on every training set | per-dataset audit (provenance, oracle re-check, label cutoff, split gaps); two leaky negative controls must fail it |
+| offline/online consistency | materialization reuses the retrieval SQL; parity is a release gate |
 | atomic online updates | staged generations published by compare-and-set; one generation per request; crash tests |
 | reproducibility | content-addressed immutable artifacts; cross-process bitwise replay test |
 | crash safety | 10 in-process failpoints and 7 killed-process cases converge to clean-run identities |
 | safe release | 6 gates, compare-and-set promotion, audited rollback, concurrent predictions during release |
+
+## Correctness assumptions
+
+- **Recorded availability is trusted.** The platform enforces the
+  `available_at` that a source records; it cannot tell when a source
+  back-dates it. A real source must document how `available_at` is
+  produced. The synthetic generator models availability explicitly:
+  nightly uploads, late arrivals and delayed corrections.
+- **Timestamps are timezone-aware UTC.** Naive timestamps are rejected;
+  other offsets are converted.
+- **One specification, two implementations.** The SQL and the oracle
+  implement the same written rules
+  ([temporal-semantics.md](docs/temporal-semantics.md)). Comparing them
+  catches implementation errors, not an error in the rules.
+- **The audit is evidence, not proof.** It counts the provenance of every
+  row and re-checks a sample against the oracle (200 rows in the demo).
+  It does not prove that leakage is impossible for arbitrary inputs.
 
 ## Project status
 
@@ -158,7 +178,7 @@ The large profile was not run because free disk was below 20 GiB.
 |---|---|
 | core platform, milestones 1–11 | tested locally |
 | benchmarks, small and medium profiles | tested locally |
-| local CI (`scripts/ci.py`, 10 required stages) | tested locally, stage by stage |
+| local CI (`scripts/ci.py`, 10 required stages) | tested locally: one uninterrupted `--all` run in a fresh clone of the 0.1.0 commit passed every required stage; 236 tests passed |
 | Jenkinsfile | written, never run on a Jenkins controller or on Linux |
 | Dockerfile, compose `core`/`monitoring` profiles | written, not built or started; statically checked |
 | Redis, MLflow and Airflow adapters | roadmap, not implemented ([docs/roadmap.md](docs/roadmap.md)) |
