@@ -131,9 +131,9 @@ def test_training_run_selection_and_reproducibility(trained: dict[str, Any]) -> 
     other_seed = train_models(p.ws, p.registry, trained["ds"], seed=4)
     assert other_seed.run_id != trained["run"].run_id
     # retraining from scratch reproduces metrics within floating tolerance
-    assert other_seed.manifest["candidates_validation"]["logreg_c1"]["validation"][
+    assert other_seed.manifest["candidates_validation"]["logreg_a1"]["validation"][
         "roc_auc"
-    ] == pytest.approx(val["logreg_c1"]["validation"]["roc_auc"], rel=1e-6)
+    ] == pytest.approx(val["logreg_a1"]["validation"]["roc_auc"], rel=1e-6)
 
 
 def test_bundle_integrity_and_prediction_equivalence(

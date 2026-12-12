@@ -122,8 +122,9 @@ def build_preprocessor(features: Sequence[Mapping[str, str]]) -> ColumnTransform
 def candidate_models(seed: int) -> dict[str, Any]:
     return {
         "dummy_prior": DummyClassifier(strategy="prior"),
-        "logreg_c0.1": LogisticRegression(C=0.1, max_iter=2000),
-        "logreg_c1": LogisticRegression(C=1.0, max_iter=2000),
+        # alpha = 1/C (scikit-learn >= 1.10 naming): strong and mild L2 regularization
+        "logreg_a10": LogisticRegression(alpha=10.0, max_iter=2000),
+        "logreg_a1": LogisticRegression(alpha=1.0, max_iter=2000),
         "hgb_d3": HistGradientBoostingClassifier(
             max_depth=3,
             max_iter=150,
@@ -315,13 +316,14 @@ def create_bundle(
     src = ws.resolve(str(run["model_path"]))
     if file_sha256(src) != run["model_sha256"]:
         raise IntegrityError(f"run {run_id} model artifact checksum mismatch")
+    # Logical identity: model bytes and threshold are run *outputs* and are not
+    # guaranteed bitwise reproducible across processes; they are recorded (and
+    # the checksum enforced) in the manifest instead.
     identity = {
         "run_id": run_id,
-        "model_sha256": run["model_sha256"],
         "feature_set": run["feature_set"],
         "fingerprint": run["fingerprint"],
         "features": run["features"],
-        "threshold": run["threshold"],
         "missing_entity_policy": missing_entity_policy,
         "stale_policy": stale_policy,
     }
@@ -334,6 +336,8 @@ def create_bundle(
     manifest = {
         "bundle_id": bundle_id,
         **identity,
+        "model_sha256": run["model_sha256"],
+        "threshold": run["threshold"],
         "model_name": run["selected_model"],
         "model_path": ws.rel(dst),
         "dataset_id": run["dataset_id"],

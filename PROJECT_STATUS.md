@@ -11,7 +11,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | 5. Point-in-time historical retrieval + oracle | tested locally | SQL vs independent oracle on 80 randomized grid cases (as_known/as_revised x inclusive/exclusive), mutation + pinned-snapshot + row-order tests, leaky-join negative control; 3 injected SQL bugs all caught |
 | 6. Local online store + generation publish | tested locally | staged generations, verified CAS publish, no-backwards guard, rollback, retention, crash at 3 failpoints, concurrent reader, parity incl. buggy-generation negative control |
 | 7. Training datasets + CPU models + bundles | tested locally | label eligibility, 48h-embargo temporal split, leakage audit incl. oracle re-check, 2 negative controls (latest-values, label-window), dummy/logreg/HGB, immutable runs + checksummed bundles |
-| 8. Serving, promotion, rollback (P0 gate) | planned | |
+| 8. Serving, promotion, rollback (P0 gate) | tested locally | 6 release gates, CAS promote/rollback, prediction service + FastAPI (live loopback check), lineage, `demo run` end-to-end + replay test. **P0 vertical slice complete** |
 | 9. Pipelines + backfills | planned | |
 | 10. Monitoring (quality, freshness, drift) | planned | |
 | 11. Reliability / failure injection | planned | |
