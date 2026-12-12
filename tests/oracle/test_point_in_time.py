@@ -281,13 +281,35 @@ def test_correction_moving_event_out_of_window(env: Env) -> None:
     assert revised == {"before": 0, "after": 0}
 
 
+def test_correction_into_a_pruned_month_file_is_still_visible(env: Env) -> None:
+    """The correction moves the event to December (another Parquet file).
+
+    File pruning by event time must not hide the higher revision: the
+    superseded January revision would otherwise be counted again.
+    """
+    rows = [ev("e1", "c1", 20, amount=5.0), ev("e1", "c1", -30, av=25, rev=1, amount=5.0)]
+    snap = env.snapshots.ingest(events_schema(), events_table(rows)).snapshot_id
+    assert snap is not None
+    assert len(env.snapshots.get_snapshot(snap).files) == 2  # Dec + Jan partitions
+    reg = _register(env, _hand_fs())
+    obs = [
+        {"observation_id": "before", "customer_id": "c1", "prediction_time": ts(24)},
+        {"observation_id": "after", "customer_id": "c1", "prediction_time": ts(30)},
+    ]
+    got = {r["observation_id"]: r["cnt_24h"] for r in _retrieve(env, reg, obs, snap)}
+    assert got == {"before": 1, "after": 0}
+    for o in obs:  # one observation per batch -> maximal pruning
+        (row,) = _retrieve(env, reg, [o], snap)
+        assert row["cnt_24h"] == got[o["observation_id"]]
+
+
 # ---------------------------------------------------------------- randomized grid
 def random_case(seed: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rnd = random.Random(seed)
     events: list[dict[str, Any]] = []
     n = rnd.randint(4, 36)
     for i in range(n):
-        et = rnd.randint(0, 48)
+        et = rnd.randint(-30, 48)  # straddles the Dec/Jan month (= Parquet file) boundary
         lag = rnd.choice([0, 0, 0, 1, 3, 12, 30])
         etype = rnd.choice(CATS)
         amount = None if rnd.random() < 0.2 else float(rnd.choice([0, 10, 25, 50, 75, 100]))
@@ -299,7 +321,7 @@ def random_case(seed: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         rev_et = et
         for rev in (1, 2):
             if rnd.random() < 0.25:
-                rev_et = max(0, rev_et + rnd.choice([-6, -1, 0, 0, 1, 6]))
+                rev_et = max(-40, rev_et + rnd.choice([-36, -6, -1, 0, 0, 1, 6, 30]))
                 rev_av = max(rev_av, rev_et) + rnd.choice([0, 2, 10, 24])
                 amount = None if rnd.random() < 0.2 else float(rnd.choice([5, 10, 60, 90]))
                 events.append(
@@ -339,14 +361,31 @@ def test_sql_matches_oracle_on_random_grid_cases(
     for seed in range(20):
         env = make_env(tmp_path / f"{mode}-{window_upper}-{seed}")
         events, obs = random_case(seed)
-        snap = env.snapshots.ingest(events_schema(), events_table(events)).snapshot_id
-        assert snap is not None
+        snap = ingest_in_batches(env, events, seed)
         reg = _register(env, fs)
-        sql_rows = _retrieve(env, reg, obs, snap, mode=mode)
         stored = env.snapshots.read_table(snap).to_pylist()
         expected = oracle_features(stored, obs, fs, ("customer_id",), mode=mode)
+        sql_rows = _retrieve(env, reg, obs, snap, mode=mode)
         failures += [f"seed={seed} {d}" for d in _compare(sql_rows, expected)]
+        # one observation per retrieval batch: file pruning is as aggressive as it gets
+        each = [_retrieve(env, reg, [o], snap, mode=mode)[0] for o in obs]
+        failures += [f"seed={seed} single {d}" for d in _compare(each, expected)]
     assert not failures, "\n".join(failures[:30])
+
+
+def ingest_in_batches(env: Env, events: list[dict[str, Any]], seed: int) -> str:
+    """Ingest a case in 1-3 batches, so revisions live in different segments/files."""
+    rnd = random.Random(seed * 7919 + 1)
+    k = rnd.randint(1, 3)
+    parts: list[list[dict[str, Any]]] = [[] for _ in range(k)]
+    for e in events:
+        parts[rnd.randrange(k)].append(e)
+    snap: str | None = None
+    for part in parts:
+        if part:
+            snap = env.snapshots.ingest(events_schema(), events_table(part)).snapshot_id
+    assert snap is not None
+    return snap
 
 
 @settings(derandomize=True, deadline=None, max_examples=15)

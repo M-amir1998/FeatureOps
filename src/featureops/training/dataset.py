@@ -133,6 +133,19 @@ def build_training_dataset(
     if obs.num_rows == 0:
         raise InvalidInputError("no observations with labels available by the training cutoff")
     spine = obs.drop_columns(["label", "label_available_at"])
+    watermark = retriever.snapshots.get_snapshot(snapshot_id).watermark
+    max_cutoff = pc.max(spine.column("cutoff_time")).as_py()
+    if max_cutoff > watermark:
+        raise InvalidInputError(
+            "observation cutoffs extend beyond the snapshot's availability watermark; "
+            "features at those cutoffs could change when missing batches arrive",
+            details={
+                "reason": "cutoff_beyond_watermark",
+                "max_cutoff": iso(max_cutoff),
+                "availability_watermark": iso(watermark),
+                "snapshot_id": snapshot_id,
+            },
+        )
     identity = {
         "kind": kind,
         "feature_set": reg.version_id,
@@ -207,6 +220,7 @@ def build_training_dataset(
         "input_observations": n_in,
         "excluded_label_unavailable": excluded_label,
         "embargoed_rows": embargoed,
+        "source_watermark": iso(watermark),
         "features": [{"name": f.name, "dtype": f.dtype} for f in fs.features],
         "null_rates": null_rates,
         "splits": split_stats,

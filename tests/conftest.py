@@ -63,11 +63,11 @@ def ingest_until(p: Platform, data: SyntheticData, until: dt.datetime) -> str | 
     assert isinstance(p.clock, FixedClock)
     schema = source_schema()
     head = p.snapshots.head(schema.source_id)
-    for ingest_at, batch in data.batches:
-        if ingest_at > until:
+    for b in data.batches:
+        if b.ingest_at > until:
             break
-        p.clock.set(ingest_at)
-        rep = p.snapshots.ingest(schema, batch)
+        p.clock.set(b.ingest_at)
+        rep = p.snapshots.ingest(schema, b.table, watermark=b.watermark)
         head = rep.snapshot_id
     p.clock.set(until)
     return head

@@ -5,8 +5,15 @@
   model, so serving applies exactly the frozen transform.
 * Candidates: a prior-only dummy baseline, two regularized logistic
   regressions and a small histogram gradient boosting model (bounded depth
-  and iterations, single-threaded). Selection uses validation PR-AUC only;
-  the test split is evaluated once for the selected model and reported.
+  and iterations). Native thread pools (OpenMP/BLAS) are capped with
+  ``threadpoolctl`` (default 2 threads). Selection uses validation PR-AUC
+  only, with near ties (within ``SELECTION_TOLERANCE``) resolved toward the
+  simpler model; the test split is evaluated once for the selected model.
+* Reproducibility: given a dataset (bitwise deterministic, see
+  ``offline.historical``), fitted models produce bitwise identical
+  predictions across processes and thread counts (verified for the shipped
+  candidates). Bundle identity therefore includes a digest of the selected
+  model's test-split predictions rather than the pickle bytes.
 * Model artifacts are trusted-local only: joblib/pickle can execute code on
   load. Bundles are loaded only from the workspace artifact directory after
   verifying the recorded SHA-256 and the scikit-learn version.
@@ -14,6 +21,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
 import shutil
@@ -39,6 +47,7 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+from threadpoolctl import threadpool_limits
 
 from featureops.errors import IntegrityError, InvalidInputError, NotFoundError
 from featureops.hashing import canonical_json, file_sha256, short_id
@@ -117,6 +126,25 @@ def build_preprocessor(features: Sequence[Mapping[str, str]]) -> ColumnTransform
             )
         )
     return ColumnTransformer(transformers, remainder="drop")
+
+
+# simplest first; used to break near ties in validation PR-AUC
+COMPLEXITY_ORDER = ("logreg_a10", "logreg_a1", "hgb_d3")
+SELECTION_TOLERANCE = 0.005
+
+
+def select_model(val_pr_auc: Mapping[str, float | None]) -> str:
+    """Simplest contender whose validation PR-AUC is within tolerance of the best."""
+    scores = {n: (v if v is not None else -1.0) for n, v in val_pr_auc.items()}
+    best = max(scores.values())
+    for name in COMPLEXITY_ORDER:
+        if name in scores and scores[name] >= best - SELECTION_TOLERANCE:
+            return name
+    return max(scores, key=lambda n: (scores[n], n))
+
+
+def prediction_digest(p: np.ndarray) -> str:
+    return hashlib.sha256(np.ascontiguousarray(p, dtype=np.float64).tobytes()).hexdigest()
 
 
 def candidate_models(seed: int) -> dict[str, Any]:
@@ -213,6 +241,7 @@ def train_models(
     seed: int = 0,
     clock: Clock | None = None,
     allow_failed_audit: bool = False,
+    threads: int = 2,
 ) -> TrainingRun:
     """Train candidates on train, select on validation, report test once."""
     if not ds.manifest["audit"]["passed"] and not allow_failed_audit:
@@ -224,7 +253,10 @@ def train_models(
     identity = {
         "dataset_id": ds.dataset_id,
         "candidates": sorted(candidate_models(seed)),
-        "selection": "max validation pr_auc (dummy excluded)",
+        "selection": (
+            f"max validation pr_auc (dummy excluded); ties within {SELECTION_TOLERANCE} "
+            f"-> simplest of {list(COMPLEXITY_ORDER)}"
+        ),
         "seed": seed,
         "packages": package_versions(),
     }
@@ -241,27 +273,30 @@ def train_models(
     x_te, y_te = _xy(ds, "test", features)
     results: dict[str, Any] = {}
     fitted: dict[str, Pipeline] = {}
-    for name, est in candidate_models(seed).items():
+    with threadpool_limits(limits=threads):
+        for name, est in candidate_models(seed).items():
+            t0 = time.monotonic()
+            pipe = Pipeline([("prep", build_preprocessor(features)), ("model", est)])
+            pipe.fit(x_tr, y_tr)
+            fit_s = time.monotonic() - t0
+            p_va = pipe.predict_proba(x_va)[:, 1]
+            thr = best_f1_threshold(y_va, p_va)
+            results[name] = {
+                "fit_seconds": round(fit_s, 4),
+                "validation": classification_metrics(y_va, p_va, thr),
+                "validation_prediction_digest": prediction_digest(p_va),
+            }
+            fitted[name] = pipe
+        best = select_model(
+            {n: r["validation"]["pr_auc"] for n, r in results.items() if n != "dummy_prior"}
+        )
+        thr = float(results[best]["validation"]["threshold"])
+        model = fitted[best]
         t0 = time.monotonic()
-        pipe = Pipeline([("prep", build_preprocessor(features)), ("model", est)])
-        pipe.fit(x_tr, y_tr)
-        fit_s = time.monotonic() - t0
-        p_va = pipe.predict_proba(x_va)[:, 1]
-        thr = best_f1_threshold(y_va, p_va)
-        results[name] = {
-            "fit_seconds": round(fit_s, 4),
-            "validation": classification_metrics(y_va, p_va, thr),
-        }
-        fitted[name] = pipe
-    contenders = [n for n in results if n != "dummy_prior"]
-    best = max(contenders, key=lambda n: (results[n]["validation"]["pr_auc"] or -1.0, n))
-    thr = float(results[best]["validation"]["threshold"])
-    model = fitted[best]
-    t0 = time.monotonic()
-    p_te = model.predict_proba(x_te)[:, 1]
-    infer_s = time.monotonic() - t0
+        p_te = model.predict_proba(x_te)[:, 1]
+        infer_s = time.monotonic() - t0
+        base_te = fitted["dummy_prior"].predict_proba(x_te)[:, 1]
     test_metrics = classification_metrics(y_te, p_te, thr)
-    base_te = fitted["dummy_prior"].predict_proba(x_te)[:, 1]
     run_dir = ws.artifacts_dir / "runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     model_path = run_dir / "model.joblib"
@@ -278,6 +313,8 @@ def train_models(
         "features": features,
         "selected_model": best,
         "threshold": thr,
+        "test_prediction_digest": prediction_digest(p_te),
+        "threads": threads,
         "candidates_validation": results,
         "test": test_metrics,
         "test_baseline_dummy": classification_metrics(y_te, base_te, 0.5),
@@ -316,11 +353,13 @@ def create_bundle(
     src = ws.resolve(str(run["model_path"]))
     if file_sha256(src) != run["model_sha256"]:
         raise IntegrityError(f"run {run_id} model artifact checksum mismatch")
-    # Logical identity: model bytes and threshold are run *outputs* and are not
-    # guaranteed bitwise reproducible across processes; they are recorded (and
-    # the checksum enforced) in the manifest instead.
+    # Identity: the run, the serving contract and the selected model's behaviour
+    # (digest of its test-split predictions). Pickle bytes are not part of it:
+    # they are recorded, and the checksum enforced, in the manifest.
     identity = {
         "run_id": run_id,
+        "model_name": run["selected_model"],
+        "test_prediction_digest": run["test_prediction_digest"],
         "feature_set": run["feature_set"],
         "fingerprint": run["fingerprint"],
         "features": run["features"],

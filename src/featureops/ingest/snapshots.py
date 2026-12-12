@@ -16,10 +16,21 @@ because they read paths listed in committed manifests (never by globbing).
 Snapshot identity is an order-independent set fingerprint over the content
 hashes of all event revisions, so the same set of events yields the same
 snapshot id regardless of how it was batched or when it was ingested.
+
+Availability watermark: every snapshot records ``availability_watermark`` W,
+the producer's claim that all events with ``available_at <= W`` are contained
+in this snapshot (declared per batch, or inferred as the batch's maximum
+``available_at`` when not declared). It is monotonic across snapshots and is
+run metadata, not identity. Point-in-time reads at a cutoff ``<= W`` are
+reproducible against any later snapshot unless late rows arrive; rows whose
+``available_at`` is at or before the parent watermark are counted as
+``late_rows`` (a watermark violation). Materialization and dataset builds
+refuse cutoffs beyond W.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import secrets
 import shutil
@@ -34,14 +45,14 @@ import pyarrow.parquet as pq
 from featureops.config import DuckDBSettings
 from featureops.contracts.events import QUARANTINE_SAMPLE, validate_events
 from featureops.contracts.schema import SourceSchema
-from featureops.errors import ConflictError, IntegrityError, NotFoundError
+from featureops.errors import ConflictError, IntegrityError, InvalidInputError, NotFoundError
 from featureops.failpoints import maybe_fail
 from featureops.hashing import file_sha256, short_id
 from featureops.locking import WriterLock
 from featureops.offline.duck import duck
 from featureops.paths import Workspace
 from featureops.registry.store import Registry
-from featureops.timeutil import Clock, SystemClock, iso
+from featureops.timeutil import Clock, SystemClock, ensure_utc, iso, parse_utc
 
 SET_HASH_MOD = 2**128
 
@@ -83,6 +94,12 @@ class Snapshot:
     def row_count(self) -> int:
         return int(self.manifest["row_count"])
 
+    @property
+    def watermark(self) -> dt.datetime:
+        """All events with ``available_at <= watermark`` are in this snapshot."""
+        raw = self.manifest.get("availability_watermark") or self.manifest["max_available_at"]
+        return parse_utc(str(raw), field="availability_watermark")
+
 
 @dataclass
 class IngestReport:
@@ -99,6 +116,9 @@ class IngestReport:
     reason_counts: dict[str, int] = field(default_factory=dict)
     quarantine_path: str | None = None
     rejected_sample: list[dict[str, Any]] = field(default_factory=list)
+    availability_watermark: str | None = None
+    watermark_source: str | None = None
+    late_rows: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -227,9 +247,12 @@ class SnapshotStore:
         *,
         batch_label: str | None = None,
         metadata: dict[str, Any] | None = None,
+        watermark: dt.datetime | None = None,
     ) -> IngestReport:
+        """Ingest one batch. ``watermark``: the batch's declared availability
+        watermark (all events with ``available_at <= watermark`` delivered)."""
         with WriterLock(self.ws.lock_path):
-            return self._ingest_locked(schema, raw, batch_label, metadata or {})
+            return self._ingest_locked(schema, raw, batch_label, metadata or {}, watermark)
 
     def _ingest_locked(
         self,
@@ -237,9 +260,15 @@ class SnapshotStore:
         raw: pa.Table,
         batch_label: str | None,
         metadata: dict[str, Any],
+        declared_watermark: dt.datetime | None,
     ) -> IngestReport:
         self.register_source(schema)
         now = self.clock.now()
+        if declared_watermark is not None and ensure_utc(declared_watermark) > now:
+            raise InvalidInputError(
+                "declared watermark is after the ingestion time",
+                details={"watermark": iso(declared_watermark), "ingested_at": iso(now)},
+            )
         res = validate_events(raw, schema, ingested_at=now)
         head_id = self.head(schema.source_id)
         head = self.get_snapshot(head_id) if head_id else None
@@ -316,7 +345,32 @@ class SnapshotStore:
             rejected_sample=sample,
         )
         if new_rows.num_rows == 0:
+            # the watermark is snapshot metadata: without new rows there is no new
+            # snapshot to carry an advanced watermark (documented limitation)
+            if head is not None:
+                base.availability_watermark = iso(head.watermark)
             return base
+
+        parent_wm = head.watermark if head is not None else None
+        if declared_watermark is not None:
+            batch_wm, wm_source = ensure_utc(declared_watermark), "declared"
+        else:
+            batch_wm, wm_source = pc.max(new_rows.column("available_at")).as_py(), "inferred"
+        wm = batch_wm if parent_wm is None else max(parent_wm, batch_wm)
+        late_rows = 0
+        if parent_wm is not None:
+            late_rows = int(
+                pc.sum(
+                    pc.less_equal(
+                        new_rows.column("available_at"),
+                        pa.scalar(parent_wm, new_rows.schema.field("available_at").type),
+                    )
+                ).as_py()
+                or 0
+            )
+        base.availability_watermark = iso(wm)
+        base.watermark_source = wm_source
+        base.late_rows = late_rows
 
         seg_manifest = self._write_segment(schema, new_rows)
         segment_id = str(seg_manifest["segment_id"])
@@ -332,6 +386,9 @@ class SnapshotStore:
                 snapshot_id,
                 {
                     **snap_manifest,
+                    "availability_watermark": iso(wm),
+                    "watermark_source": wm_source,
+                    "late_rows": late_rows,
                     "run": {"created_at": iso(now), "label": batch_label, **metadata},
                 },
                 name=schema.source_id,
@@ -348,6 +405,8 @@ class SnapshotStore:
                     "rejected": n_rejected,
                     "identical_existing": identical,
                     "label": batch_label,
+                    "availability_watermark": iso(wm),
+                    "late_rows": late_rows,
                 },
             )
         maybe_fail("snapshot.after_commit")

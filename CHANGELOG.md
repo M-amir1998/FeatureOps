@@ -24,3 +24,22 @@ tested behavior only.
   CPU models, immutable runs, checksummed bundles, negative controls.
 - Release gates, promotion/rollback, prediction service, FastAPI API,
   lineage graph and an end-to-end `featureops demo run`.
+- Snapshot availability watermark and `late_rows`; materialization defaults
+  to, and is bounded by, the watermark; dataset builds refuse cutoffs past it.
+- Native thread pools for training/inference are capped (`limits.cpu_threads`,
+  default 2); near-tie model selection prefers the simpler model; bundle
+  identity includes a test-prediction digest.
+
+### Fixed
+- File pruning by event time could hide a higher revision stored in another
+  month's file, letting a superseded revision count again (point-in-time
+  bug). Revision visibility now scans all snapshot files; oracle fixtures now
+  straddle a month boundary, ingest in several batches and retrieve one
+  observation per batch.
+- Parallel DuckDB `sum`/`mean` produced last-bit differences between runs,
+  which changed model selection; aggregation order is now deterministic and
+  the demo replays bitwise (dataset bytes, predictions, model checksum)
+  across processes.
+- A generation could be materialized at an `as_of` ahead of the ingested
+  data; see the watermark entry above.
+- `demo run` on a finished workspace without `--reset` now fails fast.

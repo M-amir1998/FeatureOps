@@ -21,6 +21,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
     "scikit-learn>=1.9.1",
+    "threadpoolctl>=3.6",
     "typer>=0.29.3",
     "uvicorn>=0.56.0",
 ]
@@ -62,7 +63,7 @@ mypy_path = "src"
 packages = ["featureops"]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow.*", "sklearn.*", "joblib.*", "duckdb.*", "scipy.*"]
+module = ["pyarrow.*", "sklearn.*", "joblib.*", "duckdb.*", "scipy.*", "threadpoolctl.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

@@ -53,7 +53,7 @@ def train(
         parse_utc(cutoff, field="cutoff"),
         seed=seed,
     )
-    run = train_models(p.ws, p.registry, ds, seed=seed)
+    run = train_models(p.ws, p.registry, ds, seed=seed, threads=p.cfg.limits.cpu_threads)
     bundle = create_bundle(p.ws, p.registry, run.run_id)
     out = {
         "dataset_id": ds.dataset_id,

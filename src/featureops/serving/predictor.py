@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from sklearn.pipeline import Pipeline
+from threadpoolctl import threadpool_limits
 
 from featureops.contracts.entities import EntityDef
 from featureops.errors import (
@@ -193,7 +194,8 @@ class PredictionService:
             else:
                 rows.append(rec.values or {})
             reasons.append(codes)
-        probs = loaded.model.predict_proba(feature_matrix(rows, m["features"]))[:, 1]
+        with threadpool_limits(limits=self.p.cfg.limits.cpu_threads):
+            probs = loaded.model.predict_proba(feature_matrix(rows, m["features"]))[:, 1]
         thr = float(m["threshold"])
         preds = [
             Prediction(k, float(p), int(p >= thr), r)

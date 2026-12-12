@@ -21,13 +21,16 @@ Generative story
   become available ``label_delay`` after the label window closes.
 * Optional drift after ``drift.start_day``: amount shift, channel mix shift,
   and higher channel missingness.
+* Ingestion: one batch per day ``D`` holding every event with
+  ``available_at`` in ``(D - 1 day, D]``, ingested at ``D + 5 min`` with the
+  declared availability watermark ``D``.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pyarrow as pa
@@ -116,12 +119,21 @@ class ScenarioConfig:
         return d
 
 
+INGEST_DELAY = dt.timedelta(minutes=5)
+
+
+class Batch(NamedTuple):
+    ingest_at: dt.datetime
+    table: pa.Table
+    watermark: dt.datetime  # all events with available_at <= watermark are in batches so far
+
+
 @dataclass
 class SyntheticData:
     config: ScenarioConfig
     events: pa.Table  # raw events incl. invalid rows (no ingested_at/content_hash)
     observations: pa.Table
-    batches: list[tuple[dt.datetime, pa.Table]] = field(default_factory=list)
+    batches: list[Batch] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
 
 
@@ -349,12 +361,13 @@ def generate(cfg: ScenarioConfig) -> SyntheticData:
         }
     )
 
-    # daily ingestion batches keyed by availability date; ingested 5 minutes after day end
-    av_day = pc.floor_temporal(events.column("available_at"), unit="day")
+    # daily ingestion batches: available_at in (D - 1d, D], ingested at D + 5 min,
+    # declared watermark D (ceil keeps an exact midnight in the batch ending there)
+    av_end = pc.ceil_temporal(events.column("available_at"), unit="day")
     batches = []
-    for b in sorted(set(av_day.to_pylist())):
-        part = events.filter(pc.equal(av_day, pa.scalar(b, TS_TYPE)))
-        batches.append((b + dt.timedelta(days=1, minutes=5), part))
+    for d in sorted(set(av_end.to_pylist())):
+        part = events.filter(pc.equal(av_end, pa.scalar(d, TS_TYPE)))
+        batches.append(Batch(d + INGEST_DELAY, part, d))
     labels = observations.column("label").to_numpy()
     stats = {
         "events_total": events.num_rows,

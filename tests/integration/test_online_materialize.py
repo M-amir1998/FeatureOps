@@ -9,10 +9,17 @@ import pytest
 
 from featureops.contracts.entities import encode_entity_key
 from featureops.demo.generator import generate
-from featureops.errors import ConflictError, IncompatibleError, IntegrityError, NotFoundError
+from featureops.errors import (
+    ConflictError,
+    IncompatibleError,
+    IntegrityError,
+    InvalidInputError,
+    NotFoundError,
+)
 from featureops.failpoints import SimulatedCrash
 from featureops.materialize.parity import check_parity
 from featureops.offline.historical import CutoffPolicy
+from featureops.offline.oracle import values_equal
 from featureops.online.store import (
     SQLiteOnlineStore,
     encode_payload,
@@ -20,7 +27,7 @@ from featureops.online.store import (
     rows_checksum,
 )
 from featureops.platform import Platform
-from featureops.timeutil import FixedClock, parse_utc
+from featureops.timeutil import FixedClock, iso, parse_utc
 from tests.conftest import ingest_until, make_platform, small_scenario
 from tests.helpers import ts
 
@@ -102,9 +109,9 @@ def test_materialize_idempotent_parity_and_rollback(tmp_path: Path) -> None:
     p, data = _prepared(tmp_path)
     t1, t2 = ts(24 * 14), ts(24 * 18)
     s1 = ingest_until(p, data, t1)  # type: ignore[arg-type]
-    r1 = p.materializer.materialize(FSV, t1)
+    r1 = p.materializer.materialize(FSV)
     assert r1.status == "published" and r1.snapshot_id == s1 and r1.rows > 0
-    again = p.materializer.materialize(FSV, t1)
+    again = p.materializer.materialize(FSV)
     assert again.status == "already_published" and again.generation_id == r1.generation_id
     entity = p.repo().sources["customer_events"].entity
     keys = [*_all_keys(p), encode_entity_key(entity, ["c_unknown"])]
@@ -112,7 +119,7 @@ def test_materialize_idempotent_parity_and_rollback(tmp_path: Path) -> None:
     parity = check_parity(p.retriever, p.online, reg, entity, keys)
     assert parity.passed and parity.compared_entities == len(keys), parity.examples
     ingest_until(p, data, t2)  # type: ignore[arg-type]
-    r2 = p.materializer.materialize(FSV, t2)
+    r2 = p.materializer.materialize(FSV)
     assert r2.previous_generation_id == r1.generation_id
     assert check_parity(p.retriever, p.online, reg, entity, _all_keys(p)).passed
     p.materializer.rollback(FSV, r1.generation_id, reason="test")
@@ -134,19 +141,19 @@ def test_crash_during_materialization_keeps_previous_generation(
     p, data = _prepared(tmp_path)
     t1, t2 = ts(24 * 12), ts(24 * 16)
     ingest_until(p, data, t1)  # type: ignore[arg-type]
-    r1 = p.materializer.materialize(FSV, t1)
+    r1 = p.materializer.materialize(FSV)
     ingest_until(p, data, t2)  # type: ignore[arg-type]
     p.materializer.write_batch = 10  # several batches so mid_write leaves partial staging
     monkeypatch.setenv("FEATUREOPS_FAILPOINTS", f"{failpoint}:raise")
     with pytest.raises(SimulatedCrash):
-        p.materializer.materialize(FSV, t2)
+        p.materializer.materialize(FSV)
     cur = p.online.current(FSV)
     assert cur is not None and cur.generation_id == r1.generation_id
     keys = _all_keys(p)
     assert all(r.status == "ok" for r in p.online.get_features(keys, FSV).records)
     assert p.materializer.reconcile(FSV)["staging_generations"]
     monkeypatch.delenv("FEATUREOPS_FAILPOINTS")
-    r2 = p.materializer.materialize(FSV, t2)
+    r2 = p.materializer.materialize(FSV)
     assert r2.status == "published" and r2.previous_generation_id == r1.generation_id
 
 
@@ -156,7 +163,7 @@ def test_crash_after_publish_is_reconciled(tmp_path: Path, monkeypatch: pytest.M
     ingest_until(p, data, t1)  # type: ignore[arg-type]
     monkeypatch.setenv("FEATUREOPS_FAILPOINTS", "materialize.after_publish:raise")
     with pytest.raises(SimulatedCrash):
-        p.materializer.materialize(FSV, t1)
+        p.materializer.materialize(FSV)
     gen = p.online.current(FSV)
     assert gen is not None
     assert p.registry.get_status("generation", gen.generation_id) == "staged"
@@ -168,7 +175,7 @@ def test_concurrent_reader_sees_one_generation_per_request(tmp_path: Path) -> No
     p, data = _prepared(tmp_path)
     t1, t2 = ts(24 * 12), ts(24 * 20)
     ingest_until(p, data, t1)  # type: ignore[arg-type]
-    p.materializer.materialize(FSV, t1)
+    p.materializer.materialize(FSV)
     keys = _all_keys(p)
     ingest_until(p, data, t2)  # type: ignore[arg-type]
     expected: dict[str, dict[str, object]] = {}
@@ -189,7 +196,7 @@ def test_concurrent_reader_sees_one_generation_per_request(tmp_path: Path) -> No
     th = threading.Thread(target=reader)
     th.start()
     p.materializer.write_batch = 7
-    p.materializer.materialize(FSV, t2)
+    p.materializer.materialize(FSV)
     stop.set()
     th.join()
     assert not errors and seen
@@ -207,7 +214,7 @@ def test_buggy_materialization_is_caught_by_parity(tmp_path: Path) -> None:
     p, data = _prepared(tmp_path)
     t1 = ts(24 * 13)
     ingest_until(p, data, t1)  # type: ignore[arg-type]
-    good = p.materializer.materialize(FSV, t1)
+    good = p.materializer.materialize(FSV)
     ingest_until(p, data, ts(24 * 23))  # type: ignore[arg-type]
     reg = p.features.get(FSV)
     fs = reg.definition
@@ -221,7 +228,10 @@ def test_buggy_materialization_is_caught_by_parity(tmp_path: Path) -> None:
         {
             "observation_id": pa.array(keys),
             "customer_id": pa.array([k.split(":", 1)[1] for k in keys]),
-            "prediction_time": pa.array([t1] * len(keys), pa.timestamp("us", tz="UTC")),
+            "prediction_time": pa.array(
+                [dt.datetime.fromisoformat(gen.as_of.replace("Z", "+00:00"))] * len(keys),
+                pa.timestamp("us", tz="UTC"),
+            ),
         }
     )
     buggy = p.retriever.get_historical_features(
@@ -248,9 +258,64 @@ def test_freshness_is_reported_relative_to_request_time(tmp_path: Path) -> None:
     p, data = _prepared(tmp_path)
     t1 = ts(24 * 12)
     ingest_until(p, data, t1)  # type: ignore[arg-type]
-    p.materializer.materialize(FSV, t1)
+    p.materializer.materialize(FSV)
     gen = p.online.current(FSV)
     assert gen is not None
     ttl_s = 36 * 3600
-    assert generation_age_seconds(gen, t1 + dt.timedelta(hours=35)) <= ttl_s
-    assert generation_age_seconds(gen, t1 + dt.timedelta(hours=37)) > ttl_s
+    as_of = dt.datetime.fromisoformat(gen.as_of.replace("Z", "+00:00"))
+    assert generation_age_seconds(gen, as_of + dt.timedelta(hours=35)) <= ttl_s
+    assert generation_age_seconds(gen, as_of + dt.timedelta(hours=37)) > ttl_s
+
+
+def test_as_of_is_bounded_by_the_availability_watermark(tmp_path: Path) -> None:
+    p, data = _prepared(tmp_path)
+    t1 = ts(24 * 12 + 6)  # 06:00, six hours after the last complete day
+    s1 = ingest_until(p, data, t1)  # type: ignore[arg-type]
+    assert s1 is not None
+    snap = p.snapshots.get_snapshot(s1)
+    assert snap.watermark == ts(24 * 12) and snap.manifest["watermark_source"] == "declared"
+    with pytest.raises(InvalidInputError) as exc:
+        p.materializer.materialize(FSV, t1)
+    assert exc.value.details["reason"] == "as_of_beyond_watermark"
+    rep = p.materializer.materialize(FSV)
+    assert rep.as_of == iso(snap.watermark)
+    gen = p.online.get_generation(rep.generation_id)
+    assert gen.manifest["source_watermark"] == iso(snap.watermark)
+    assert gen.manifest["watermark_lag_seconds"] == 6 * 3600
+    earlier = p.materializer.materialize(FSV, ts(24 * 11), allow_backwards=True)
+    assert earlier.status == "published"
+
+
+def test_generation_matches_offline_retrieval_under_later_snapshots(tmp_path: Path) -> None:
+    """Watermark invariant: values at as_of <= W never change as later batches land."""
+    p, data = _prepared(tmp_path)
+    ingest_until(p, data, ts(24 * 12 + 6))  # type: ignore[arg-type]
+    g1 = p.materializer.materialize(FSV)
+    gen = p.online.get_generation(g1.generation_id)
+    later = ingest_until(p, data, ts(24 * 20))  # type: ignore[arg-type]
+    assert later is not None and later != g1.snapshot_id
+    assert p.snapshots.get_snapshot(later).manifest["late_rows"] == 0
+    reg = p.features.get(FSV)
+    fs = reg.definition
+    keys = _all_keys(p)
+    as_of = dt.datetime.fromisoformat(gen.as_of.replace("Z", "+00:00"))
+    obs = pa.table(
+        {
+            "observation_id": pa.array(keys),
+            "customer_id": pa.array([k.split(":", 1)[1] for k in keys]),
+            "prediction_time": pa.array([as_of] * len(keys), pa.timestamp("us", tz="UTC")),
+        }
+    )
+    offline = p.retriever.get_historical_features(
+        obs, reg, {"customer_events": later}, CutoffPolicy("as_known")
+    ).table.to_pylist()
+    online = {
+        r.entity_key: r.values for r in p.online.get_features(keys, FSV, g1.generation_id).records
+    }
+    mismatches = [
+        (row["observation_id"], n)
+        for row in offline
+        for n in fs.feature_names
+        if not values_equal(row[n], (online[row["observation_id"]] or {}).get(n))
+    ]
+    assert not mismatches, mismatches[:10]

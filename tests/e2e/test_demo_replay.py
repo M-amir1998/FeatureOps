@@ -1,7 +1,15 @@
-"""End-to-end: the full P0 demo twice in fresh workspaces yields identical IDs."""
+"""End-to-end: the full P0 demo twice in fresh workspaces yields identical IDs.
+
+Replay "b" runs in a separate Python process, so equality of dataset bytes,
+prediction digests and model checksums is a cross-process statement.
+"""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,21 +17,43 @@ import pytest
 from featureops.config import default_config
 from featureops.demo.generator import DriftConfig, ScenarioConfig
 from featureops.demo.run import MARKER, run_demo
-from featureops.errors import InvalidInputError
+from featureops.errors import ConflictError, InvalidInputError
 
 REPO = Path(__file__).resolve().parents[2]
 SMALL = ScenarioConfig(n_customers=250, days=56, drift=DriftConfig(start_day=49))
 
+_CHILD = """
+import json, sys
+from pathlib import Path
+from featureops.config import default_config
+from featureops.demo.generator import DriftConfig, ScenarioConfig
+from featureops.demo.run import run_demo
+sc = ScenarioConfig(n_customers=250, days=56, drift=DriftConfig(start_day=49))
+s = run_demo(default_config(Path(sys.argv[1]), Path(sys.argv[2])), scenario=sc, log=lambda _: None)
+s.pop("_platform")
+print(json.dumps(s, default=str))
+"""
+
+
+def _run_in_subprocess(root: Path) -> dict[str, object]:
+    env = {**os.environ, "PYTHONPATH": str(REPO / "src")}
+    out = subprocess.run(
+        [sys.executable, "-c", _CHILD, str(root), str(REPO / "feature_repo")],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=600,
+    )
+    return dict(json.loads(out.stdout.strip().splitlines()[-1]))
+
 
 @pytest.mark.e2e
 def test_demo_end_to_end_and_replay(tmp_path: Path) -> None:
-    runs = []
-    for name in ("a", "b"):
-        cfg = default_config(tmp_path / name, REPO / "feature_repo")
-        s = run_demo(cfg, scenario=SMALL, log=lambda _: None)
-        s.pop("_platform")
-        runs.append(s)
-    a, b = runs
+    cfg = default_config(tmp_path / "a", REPO / "feature_repo")
+    a = run_demo(cfg, scenario=SMALL, log=lambda _: None)
+    a.pop("_platform")
+    b: dict[str, object] = _run_in_subprocess(tmp_path / "b")
     assert a["dataset"]["audit"]["passed"]
     assert all(not c["audit_passed"] for c in a["negative_controls"].values())
     assert a["parity_g1"]["passed"] and a["parity_g1"]["mismatches"] == 0
@@ -38,11 +68,30 @@ def test_demo_end_to_end_and_replay(tmp_path: Path) -> None:
     assert a["model_b1"]["bundle_id"] == b["model_b1"]["bundle_id"]
     assert a["generation_g1"]["generation_id"] == b["generation_g1"]["generation_id"]
     assert a["generation_g2"]["generation_id"] == b["generation_g2"]["generation_id"]
-    # model bytes are not bitwise reproducible across processes; metrics agree closely
-    for metric in ("roc_auc", "pr_auc", "brier"):
-        assert a["model_b1"]["test"][metric] == pytest.approx(
-            b["model_b1"]["test"][metric], abs=1e-3
-        )
+    assert a["model_b2"]["bundle_id"] == b["model_b2"]["bundle_id"]  # type: ignore[index]
+    # bitwise reproducible: identical selection and identical metrics, no tolerance
+    assert a["model_b1"] == b["model_b1"]
+    for name in ("a", "b"):
+        ds = tmp_path / name / "datasets" / str(a["dataset"]["id"]) / "manifest.json"
+        assert ds.is_file()
+    sha = [
+        json.loads(
+            (tmp_path / n / "datasets" / str(a["dataset"]["id"]) / "manifest.json").read_text(
+                encoding="utf-8"
+            )
+        )["sha256"]
+        for n in ("a", "b")
+    ]
+    assert sha[0] == sha[1]
+
+
+@pytest.mark.e2e
+def test_demo_rerun_without_reset_fails_fast(tmp_path: Path) -> None:
+    cfg = default_config(tmp_path / "ws", REPO / "feature_repo")
+    small = ScenarioConfig(n_customers=60, days=56, drift=DriftConfig(start_day=49))
+    run_demo(cfg, scenario=small, log=lambda _: None)
+    with pytest.raises(ConflictError):
+        run_demo(cfg, scenario=small, log=lambda _: None)
 
 
 @pytest.mark.e2e

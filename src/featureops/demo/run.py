@@ -5,8 +5,11 @@ Timeline (simulated, injected clock; all data synthetic):
 * T0 = start + 42d + 6h: ingest daily batches known by T0, build the
   point-in-time training dataset (labels available by T0), run two leaky
   negative controls, train CPU models, package bundle B1, materialize
-  generation G1 at T0, check parity, run release gates, promote B1, predict.
-* T1 = start + 49d + 6h: ingest the next week, materialize G2, predict;
+  generation G1 at the head snapshot's availability watermark (start + 42d,
+  the last complete day), check parity, run release gates, promote B1,
+  predict.
+* T1 = start + 49d + 6h: ingest the next week, materialize G2 (as of
+  start + 49d), predict;
   roll the online pointer back to G1 (predictions are then correctly
   rejected as stale) and forward again; train B2 on more labels, promote,
   then roll the model back to B1.
@@ -27,7 +30,7 @@ from typing import Any
 from featureops.config import FeatureOpsConfig
 from featureops.contracts.entities import encode_entity_key
 from featureops.demo.generator import DriftConfig, ScenarioConfig, SyntheticData, generate
-from featureops.errors import FeatureOpsError, InvalidInputError
+from featureops.errors import ConflictError, FeatureOpsError, InvalidInputError
 from featureops.hashing import canonical_json
 from featureops.lineage import lineage_graph
 from featureops.materialize.parity import check_parity
@@ -55,6 +58,14 @@ def prepare_workspace(root: Path, reset: bool) -> None:
             )
         if reset:
             shutil.rmtree(root)
+        elif (root / "registry.db").exists():
+            # the demo replays a fixed simulated timeline from day 0; continuing on top
+            # of a finished run would mix timelines (wrong snapshot, older as_of)
+            raise ConflictError(
+                "demo workspace already holds a previous run; rerun with --reset "
+                "(deletes only this demo-owned workspace)",
+                details={"workspace": str(root.name)},
+            )
     root.mkdir(parents=True, exist_ok=True)
     (root / MARKER).write_text("created by featureops demo run\n", encoding="utf-8")
 
@@ -63,12 +74,12 @@ def ingest_until(p: Platform, data: SyntheticData, until: dt.datetime) -> str | 
     assert isinstance(p.clock, FixedClock)
     schema = p.repo().sources["customer_events"]
     head = p.snapshots.head(schema.source_id)
-    for ingest_at, batch in data.batches:
-        if ingest_at > until or (head and ingest_at <= p.clock.now()):
+    for b in data.batches:
+        if b.ingest_at > until or (head and b.ingest_at <= p.clock.now()):
             continue
-        p.clock.set(ingest_at)
+        p.clock.set(b.ingest_at)
         head = p.snapshots.ingest(
-            schema, batch, batch_label=f"day:{iso(ingest_at)[:10]}"
+            schema, b.table, batch_label=f"day:{iso(b.watermark)[:10]}", watermark=b.watermark
         ).snapshot_id
     p.clock.set(until)
     return head
@@ -95,6 +106,7 @@ def run_demo(
     data = generate(sc)
     clock = FixedClock(sc.start_dt)
     p = Platform(cfg, clock)
+    threads = cfg.limits.cpu_threads
     summary: dict[str, Any] = {
         "synthetic_data": True,
         "scenario": sc.to_dict(),
@@ -121,7 +133,8 @@ def run_demo(
     snap_obj = p.snapshots.get_snapshot(snap0)
     log(
         f"[ingest] head={snap0} rows={snap_obj.row_count} "
-        f"segments={len(snap_obj.manifest['segments'])}"
+        f"segments={len(snap_obj.manifest['segments'])} "
+        f"watermark={iso(snap_obj.watermark)} late_rows={snap_obj.manifest.get('late_rows', 0)}"
     )
     summary["snapshot_t0"] = snap0
 
@@ -165,7 +178,9 @@ def run_demo(
             kind=f"negative_control_{name}",
             features_override=feats,
         )
-        lrun = train_models(p.ws, p.registry, leaky, seed=sc.seed, allow_failed_audit=True)
+        lrun = train_models(
+            p.ws, p.registry, leaky, seed=sc.seed, allow_failed_audit=True, threads=threads
+        )
         prov = leaky.manifest["audit"]["provenance"]["feature_sets"][fs.name]
         controls[name] = {
             "dataset_id": leaky.dataset_id,
@@ -184,7 +199,7 @@ def run_demo(
         )
     summary["negative_controls"] = controls
 
-    run1 = train_models(p.ws, p.registry, ds, seed=sc.seed)
+    run1 = train_models(p.ws, p.registry, ds, seed=sc.seed, threads=threads)
     r1 = run1.manifest
     val_best = r1["candidates_validation"][r1["selected_model"]]["validation"]["pr_auc"]
     val_dummy = r1["candidates_validation"]["dummy_prior"]["validation"]["pr_auc"]
@@ -205,7 +220,7 @@ def run_demo(
         },
     }
 
-    g1 = p.materializer.materialize(FSV, t0)
+    g1 = p.materializer.materialize(FSV)  # as_of = availability watermark of the head
     log(f"[materialize] {g1.generation_id} as_of={g1.as_of} rows={g1.rows} status={g1.status}")
     entity = schema.entity
     gen1 = p.online.get_generation(g1.generation_id)
@@ -251,7 +266,7 @@ def run_demo(
     t1 = sc.start_dt + dt.timedelta(days=49, hours=6)
     snap1 = ingest_until(p, data, t1)
     assert snap1 is not None
-    g2 = p.materializer.materialize(FSV, t1)
+    g2 = p.materializer.materialize(FSV)
     clock.set(t1 + dt.timedelta(hours=1))
     resp2 = svc.predict(sample[:2])
     log(
@@ -275,7 +290,7 @@ def run_demo(
     ds2 = build_training_dataset(
         p.ws, p.registry, p.retriever, data.observations, reg, snap1, t1, seed=sc.seed
     )
-    run2 = train_models(p.ws, p.registry, ds2, seed=sc.seed)
+    run2 = train_models(p.ws, p.registry, ds2, seed=sc.seed, threads=threads)
     b2 = create_bundle(p.ws, p.registry, run2.run_id)
     gates2 = rm.validate(b2["bundle_id"])
     rm.promote(b2["bundle_id"], reason="demo retrain with one more week of labels")

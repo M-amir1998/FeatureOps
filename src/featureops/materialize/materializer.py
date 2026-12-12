@@ -15,6 +15,10 @@ Protocol (single materializer per workspace, holds the writer lock):
    store; previous generation remains readable until the switch;
 5. mark the registry status ``published``.
 
+``as_of`` defaults to the snapshot's availability watermark and may not
+exceed it: a generation computed past the watermark could later disagree with
+offline retrieval at the same ``as_of`` once the missing batches arrive.
+
 The registry and the online store are separate databases: there is no
 cross-store transaction. A crash between 4 and 5 is repaired by
 ``reconcile`` (the online store's pointer is the serving authority).
@@ -118,18 +122,26 @@ class Materializer:
     def materialize(
         self,
         feature_set_version: str,
-        as_of: dt.datetime,
+        as_of: dt.datetime | None = None,
         snapshot_id: str | None = None,
         *,
         allow_backwards: bool = False,
     ) -> MaterializationReport:
+        """Materialize at ``as_of`` (default: the snapshot's availability watermark)."""
         with WriterLock(self.snapshots.ws.lock_path):
             return self._materialize(
-                feature_set_version, ensure_utc(as_of), snapshot_id, allow_backwards
+                feature_set_version,
+                ensure_utc(as_of) if as_of is not None else None,
+                snapshot_id,
+                allow_backwards,
             )
 
     def _materialize(
-        self, fsv: str, as_of: dt.datetime, snapshot_id: str | None, allow_backwards: bool
+        self,
+        fsv: str,
+        requested_as_of: dt.datetime | None,
+        snapshot_id: str | None,
+        allow_backwards: bool,
     ) -> MaterializationReport:
         import time
 
@@ -140,6 +152,19 @@ class Materializer:
         if snap_id is None:
             raise NotFoundError(f"source {fs.source} has no snapshot to materialize")
         snap = self.snapshots.get_snapshot(snap_id)
+        watermark = snap.watermark
+        as_of = requested_as_of if requested_as_of is not None else watermark
+        if as_of > watermark:
+            raise InvalidInputError(
+                "as_of is beyond the snapshot's availability watermark; events available "
+                "before as_of may not have been ingested yet",
+                details={
+                    "reason": "as_of_beyond_watermark",
+                    "as_of": iso(as_of),
+                    "availability_watermark": iso(watermark),
+                    "snapshot_id": snap_id,
+                },
+            )
         if iso(as_of) < str(snap.manifest["min_available_at"]):
             raise InvalidInputError("as_of precedes all available data in the snapshot")
         gen_id = self.generation_id_for(reg, snap_id, as_of)
@@ -213,6 +238,8 @@ class Materializer:
             "feature_names": list(fs.feature_names),
             "dtypes": [f.dtype for f in fs.features],
             "ttl": fs.ttl,
+            "source_watermark": iso(watermark),
+            "watermark_lag_seconds": (self.clock.now() - watermark).total_seconds(),
             "entity_count": n,
             "empty_history_values": [empty_vals[name] for name in fs.feature_names],
         }

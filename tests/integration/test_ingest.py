@@ -140,10 +140,11 @@ def test_generator_is_deterministic_and_ingests(env: Env) -> None:
 
     schema = source_schema()
     total_rejected = 0
-    for ingest_at, batch in a.batches:
-        env.clock.set(ingest_at)
-        rep = env.snapshots.ingest(schema, batch)
+    for b in a.batches:
+        env.clock.set(b.ingest_at)
+        rep = env.snapshots.ingest(schema, b.table, watermark=b.watermark)
         total_rejected += rep.rejected
+        assert rep.late_rows == 0  # batches are cut by availability: no watermark violation
     assert total_rejected == a.stats["invalid_injected"]
     head = env.snapshots.head("customer_events")
     assert head is not None

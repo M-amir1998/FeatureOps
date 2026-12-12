@@ -18,14 +18,20 @@ app.add_typer(online_app, name="online")
 @app.command("materialize")
 def materialize(
     feature_set: str = typer.Option(..., "--feature-set"),
-    as_of: str = typer.Option(..., "--as-of", help="ISO-8601 UTC, e.g. 2026-02-01T00:00:00Z"),
+    as_of: str | None = typer.Option(
+        None,
+        "--as-of",
+        help="ISO-8601 UTC; default and maximum: the snapshot's availability watermark.",
+    ),
     snapshot: str | None = typer.Option(None, "--snapshot", help="Default: source head."),
     config: Path | None = ConfigOpt,
     as_json: bool = JsonOpt,
 ) -> None:
     """Compute and atomically publish an online generation at ``as_of``."""
     p = platform_from(config)
-    rep = p.materializer.materialize(feature_set, parse_utc(as_of, field="as_of"), snapshot)
+    rep = p.materializer.materialize(
+        feature_set, parse_utc(as_of, field="as_of") if as_of else None, snapshot
+    )
     emit(
         rep.to_dict(),
         as_json,

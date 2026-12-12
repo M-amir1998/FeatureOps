@@ -56,8 +56,18 @@ comparisons only; the leakage audit flags it for training.
 `missing: {policy: default, value: X}` replaces a NULL result with `X`.
 Defaults are part of the immutable definition, never learned from data.
 
-Floating-point results are compared with an explicit tolerance
-(relative 1e-9); no bitwise equality across engines is claimed.
+Floating-point `sum` and `mean` are evaluated over values collected in
+`event_id` order (`list_sum`/`list_avg`), so DuckDB results are bitwise
+reproducible regardless of thread scheduling; a plain parallel `sum` is not
+associative in the last bits, and such differences were observed to change
+downstream model selection. Comparisons between DuckDB and the Python oracle
+use an explicit tolerance (relative 1e-9); no bitwise equality across engines
+is claimed.
+
+Revision visibility is computed over every file of the pinned snapshot.
+Only candidate events (the window) are read from files pruned by event time,
+so a correction that moves an event into another month's file still
+supersedes the older revision.
 
 ## Tie-breaking
 
@@ -84,6 +94,26 @@ availability, or a replay invents availability, leakage can still occur. The
 synthetic generator models availability explicitly (nightly store uploads,
 late arrivals, delayed corrections); a real source must document how
 `available_at` is produced.
+
+## Availability watermark
+
+Every snapshot records an `availability_watermark` W: the claim that all
+events with `available_at <= W` are contained in the snapshot. A batch
+declares it (the demo declares the end of the day it covers), otherwise it is
+inferred as the batch's maximum `available_at`. W is monotonic; rows that
+arrive with `available_at <= W(parent)` are counted as `late_rows` (a
+watermark violation, surfaced by monitoring).
+
+* Materialization defaults `as_of` to W and refuses `as_of > W`
+  (`as_of_beyond_watermark`). Without this bound a generation computed at
+  06:00 from a snapshot complete only to 00:00 would disagree with offline
+  retrieval at the same `as_of` once the missing batch lands.
+* Training dataset builds refuse observation cutoffs beyond W
+  (`cutoff_beyond_watermark`).
+* Invariant (tested): values of a generation at `as_of <= W` equal offline
+  retrieval at `as_of` under every later snapshot when `late_rows == 0`.
+* Limitation: W is snapshot metadata, so a batch without new rows does not
+  advance it.
 
 ## TTL vs freshness vs window
 

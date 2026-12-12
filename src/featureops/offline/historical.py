@@ -8,12 +8,20 @@ query per observation batch:
    and ``event_time > t - max_window``;
 2. ``revs``  - for events that have several revisions in the snapshot, the
    highest revision visible at the observation's cutoff (computed over *all*
-   revisions, so a correction that moves an event out of the window removes
-   it rather than resurrecting the older revision);
+   revisions in *all* snapshot files - ``allrev`` is never pruned by event
+   time - so a correction that moves an event out of the window, even into a
+   different month file, removes it rather than resurrecting the older
+   revision);
 3. ``vis``   - candidates that are the visible revision;
 4. one aggregate per feature with ``FILTER (WHERE window AND filters)`` over a
    LEFT JOIN, so observations without history are preserved;
 5. derived features (ratio) and missing-value policies in the outer select.
+
+Floating-point ``sum``/``mean`` are evaluated as ``list_sum``/``list_avg``
+over values collected in ``event_id`` order, so results are bitwise
+reproducible regardless of DuckDB thread scheduling (a plain parallel
+``sum`` is not associative in the last bits, which changed downstream model
+selection between otherwise identical runs).
 
 All values (filter literals, defaults, file lists) are bound parameters.
 Identifiers come only from validated registry metadata and are quoted.
@@ -114,9 +122,10 @@ def _aggregate(feat: FeatureDef, params: _Params) -> str:
     if t == "distinct_count":
         return f"count(DISTINCT {col}) FILTER (WHERE {cond})"
     if t == "sum":
-        return f"coalesce(sum({col}) FILTER (WHERE {cond}), 0)"
+        # deterministic summation order (see module docstring)
+        return f"coalesce(list_sum(list({col} ORDER BY v.event_id) FILTER (WHERE {cond})), 0)"
     if t == "mean":
-        return f"avg({col}) FILTER (WHERE {cond})"
+        return f"list_avg(list({col} ORDER BY v.event_id) FILTER (WHERE {cond}))"
     if t in ("min", "max"):
         return f"{t}({col}) FILTER (WHERE {cond})"
     if t == "latest":
@@ -132,7 +141,11 @@ def _aggregate(feat: FeatureDef, params: _Params) -> str:
 def compile_feature_set_sql(
     fs: FeatureSetDef, schema: SourceSchema, mode: CutoffMode
 ) -> tuple[str, dict[str, Any]]:
-    """Return (sql, params) expecting relations ``obs`` and ``$files`` parameter."""
+    """Return (sql, params) expecting relation ``obs`` and ``$files``/``$all_files``.
+
+    ``$files`` may be pruned to files overlapping the batch's event-time range;
+    ``$all_files`` must list every file of the snapshot (revision visibility).
+    """
     params = _Params()
     keys = schema.entity.key_names
     needed = sorted(
@@ -186,6 +199,7 @@ def compile_feature_set_sql(
     )
     sql = f"""
 WITH ev AS (SELECT * FROM read_parquet($files)),
+allrev AS (SELECT event_id, revision, available_at FROM read_parquet($all_files)),
 cand AS (
   SELECT o.__row, o.__t, e.event_id, e.revision, e.event_time, e.available_at{payload}
   FROM obs o JOIN ev e
@@ -194,12 +208,12 @@ cand AS (
    AND e.event_time > o.__t - INTERVAL ({max_w}) SECOND
    {avail_cand}
 ),
-multi AS (SELECT event_id FROM ev GROUP BY event_id HAVING count(*) > 1),
+multi AS (SELECT event_id FROM allrev GROUP BY event_id HAVING count(*) > 1),
 revs AS (
   SELECT c.__row, c.event_id, max(e.revision) AS max_rev
   FROM (SELECT DISTINCT c.__row, c.event_id FROM cand c JOIN multi m ON m.event_id = c.event_id) c
   JOIN obs o ON o.__row = c.__row
-  JOIN ev e ON e.event_id = c.event_id {avail_rev}
+  JOIN allrev e ON e.event_id = c.event_id {avail_rev}
   GROUP BY c.__row, c.event_id
 ),
 vis AS (
@@ -340,6 +354,7 @@ class HistoricalRetriever:
             for r, schema, snap in schemas:
                 fs = r.definition
                 lo = iso(t_min - dt.timedelta(seconds=fs.max_window_seconds()))
+                all_files = [str(p) for p in self.snapshots.file_paths(snap)]
                 files = [
                     str(p)
                     for p in self.snapshots.file_paths(
@@ -349,7 +364,9 @@ class HistoricalRetriever:
                 sql, params = compile_feature_set_sql(fs, schema, policy.mode)
                 res: pa.Table
                 if files:
-                    res = con.sql(sql, params={**params, "files": files}).to_arrow_table()
+                    res = con.sql(
+                        sql, params={**params, "files": files, "all_files": all_files}
+                    ).to_arrow_table()
                 else:
                     res = self._empty_history(con, fs, schema, policy)
                 if out is None:
@@ -375,7 +392,9 @@ class HistoricalRetriever:
         con.register("__empty_ev", empty)
         try:
             sql, params = compile_feature_set_sql(fs, schema, policy.mode)
-            sql = sql.replace("SELECT * FROM read_parquet($files)", "SELECT * FROM __empty_ev")
+            sql = sql.replace("read_parquet($files)", "__empty_ev").replace(
+                "read_parquet($all_files)", "__empty_ev"
+            )
             return con.sql(sql, params=params).to_arrow_table()
         finally:
             con.unregister("__empty_ev")

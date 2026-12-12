@@ -44,6 +44,7 @@ class Limits(_Strict):
     data_budget_gib: float = Field(default=2.0, gt=0, le=64)
     max_storage_gib: float = Field(default=5.0, gt=0, le=256)
     min_free_disk_gib: float = Field(default=20.0, ge=0)
+    cpu_threads: int = Field(default=2, ge=1, le=64)  # native pools for training/inference
 
 
 class ServingSettings(_Strict):
