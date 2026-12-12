@@ -6,7 +6,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 |---|---|---|
 | 1. Bootstrap (toolchain, lock, CI script, config, doctor) | tested locally | Python 3.12 via uv, `uv.lock` committed |
 | 2. Contracts (entities, timestamps, schemas) | tested locally | composite keys, length-prefixed typed encoding, event/observation validation |
-| 3. Ingest + immutable source snapshots | planned | |
+| 3. Ingest + immutable source snapshots | tested locally | staged segments, set-fingerprint snapshot IDs, CAS head pointer, crash/kill recovery, quarantine |
 | 4. Feature registry + DSL + lineage | planned | |
 | 5. Point-in-time historical retrieval + oracle | planned | release-blocking tests |
 | 6. Local online store + generation publish | planned | |

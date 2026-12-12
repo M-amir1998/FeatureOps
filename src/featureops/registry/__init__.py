@@ -1,0 +1,1 @@
+"""Authoritative local metadata registry."""
