@@ -7,6 +7,7 @@ clock time or raw file bytes that could differ for the same meaning.
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import math
@@ -17,6 +18,10 @@ _CHUNK = 1 << 20
 
 
 def _normalize(obj: Any) -> Any:
+    if isinstance(obj, dt.datetime):
+        if obj.tzinfo is None:
+            raise ValueError("naive datetime in canonical content")
+        return obj.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     if isinstance(obj, float):
         if not math.isfinite(obj):
             raise ValueError("non-finite float in canonical content")

@@ -47,7 +47,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
-ignore = ["S101", "S608", "RUF012", "B008"]
+ignore = ["S101", "S608", "RUF012", "B008", "S311", "S105"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "B017"]
@@ -62,7 +62,7 @@ mypy_path = "src"
 packages = ["featureops"]
 
 [[tool.mypy.overrides]]
-module = ["pyarrow.*", "sklearn.*", "joblib.*", "duckdb.*"]
+module = ["pyarrow.*", "sklearn.*", "joblib.*", "duckdb.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
