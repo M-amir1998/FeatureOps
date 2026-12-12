@@ -6,13 +6,16 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
 from featureops import __version__
 from featureops.config import FeatureOpsConfig, load_config
 from featureops.errors import FeatureOpsError
+
+if TYPE_CHECKING:
+    from featureops.platform import Platform
 
 app = typer.Typer(
     name="featureops",
@@ -32,6 +35,12 @@ def resolve_config(path: Path | None) -> FeatureOpsConfig:
         env = os.environ.get("FEATUREOPS_CONFIG")
         path = Path(env) if env else DEFAULT_CONFIG
     return load_config(path)
+
+
+def platform_from(path: Path | None) -> Platform:
+    from featureops.platform import Platform
+
+    return Platform(resolve_config(path))
 
 
 def emit(data: Any, as_json: bool, human: str | None = None) -> None:
@@ -65,12 +74,17 @@ def doctor(config: Path | None = ConfigOpt, as_json: bool = JsonOpt) -> None:
         raise typer.Exit(code=1)
 
 
+def _register_subcommands() -> None:
+    from featureops.cli import registry_cmds  # noqa: F401
+
+
 def main() -> None:
     """Console entry point with typed error handling and safe console encoding."""
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8", errors="replace")
+    _register_subcommands()
     try:
         app()
     except FeatureOpsError as exc:

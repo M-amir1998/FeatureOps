@@ -1,0 +1,10 @@
+source_id: customer_events
+entity: customer
+schema_version: 1
+revisions_supported: true
+max_ingest_clock_skew: 5m
+description: Synthetic customer activity events (view/cart/purchase).
+fields:
+  - {name: event_type, dtype: string, nullable: false, categories: [view, cart, purchase]}
+  - {name: amount, dtype: float64, min_value: 0.0, max_value: 1000000.0}
+  - {name: channel, dtype: string, categories: [web, app, store]}

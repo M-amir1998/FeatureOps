@@ -1,0 +1,5 @@
+entities:
+  - name: customer
+    keys:
+      - {name: customer_id, dtype: string}
+    description: Synthetic customer (no real person).

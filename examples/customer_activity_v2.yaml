@@ -1,0 +1,88 @@
+# Example: adding a feature is an additive change published as a new version.
+# Try: featureops registry diff customer_activity@v1 customer_activity@v2
+name: customer_activity
+version: 2
+entity: customer
+source: customer_events
+source_schema_version: 1
+ttl: 36h                 # serving freshness bound (materialized as_of vs request time)
+window_upper: inclusive  # windows are (t - window, t]
+owner: demo
+description: Recent synthetic activity aggregates for next-24h purchase propensity.
+features:
+  - name: purchase_count_7d
+    transform: count
+    window: 7d
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: int64
+  - name: purchase_count_30d
+    transform: count
+    window: 30d
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: int64
+  - name: view_count_24h
+    transform: count
+    window: 24h
+    filters: [{field: event_type, op: eq, value: view}]
+    dtype: int64
+  - name: view_count_7d
+    transform: count
+    window: 7d
+    filters: [{field: event_type, op: eq, value: view}]
+    dtype: int64
+  - name: cart_count_7d
+    transform: count
+    window: 7d
+    filters: [{field: event_type, op: eq, value: cart}]
+    dtype: int64
+  - name: spend_sum_30d
+    transform: sum
+    field: amount
+    window: 30d
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: float64
+  - name: avg_order_value_30d
+    transform: mean
+    field: amount
+    window: 30d
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: float64
+    missing: {policy: "null"}
+  - name: max_cart_value_7d
+    transform: max
+    field: amount
+    window: 7d
+    filters: [{field: event_type, op: eq, value: cart}]
+    dtype: float64
+  - name: last_channel
+    transform: latest
+    field: channel
+    window: 30d
+    dtype: string
+    missing: {policy: default, value: unknown}
+  - name: hours_since_last_purchase
+    transform: recency
+    window: 30d
+    unit: h
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: float64
+  - name: hours_since_last_event
+    transform: recency
+    window: 30d
+    unit: h
+    dtype: float64
+  - name: cart_to_view_ratio_7d
+    transform: ratio
+    inputs: [cart_count_7d, view_count_7d]
+    zero_denominator: "null"
+    dtype: float64
+  - name: distinct_channels_30d
+    transform: distinct_count
+    field: channel
+    window: 30d
+    dtype: int64
+  - name: purchase_count_24h
+    transform: count
+    window: 24h
+    filters: [{field: event_type, op: eq, value: purchase}]
+    dtype: int64
