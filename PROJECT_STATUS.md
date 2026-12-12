@@ -5,7 +5,7 @@ Status legend: **planned** · **implemented** · **tested locally** · **tested 
 | Milestone | Status | Notes |
 |---|---|---|
 | 1. Bootstrap (toolchain, lock, CI script, config, doctor) | tested locally | Python 3.12 via uv, `uv.lock` committed |
-| 2. Contracts (entities, timestamps, schemas) | planned | |
+| 2. Contracts (entities, timestamps, schemas) | tested locally | composite keys, length-prefixed typed encoding, event/observation validation |
 | 3. Ingest + immutable source snapshots | planned | |
 | 4. Feature registry + DSL + lineage | planned | |
 | 5. Point-in-time historical retrieval + oracle | planned | release-blocking tests |
