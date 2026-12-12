@@ -23,6 +23,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "threadpoolctl>=3.6",
     "typer>=0.29.3",
+    "tzdata>=2026.6",
     "uvicorn>=0.56.0",
 ]
 

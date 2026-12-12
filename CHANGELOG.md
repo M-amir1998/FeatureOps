@@ -70,6 +70,13 @@ tested behavior only.
   longer include absolute paths.
 
 ### Fixed
+- `tzdata` was not a declared dependency. On Windows, where Python's
+  `zoneinfo` has no system time-zone database, pyarrow's timezone handling
+  needs it; it was present on the dev host only because the optional `viz`
+  extra pulled it in. A fresh `uv sync --frozen` on Windows therefore failed
+  18 core tests. Found by the local CI `toolchain` stage, which removes
+  packages that are not in the lock. Commits before this fix did not install
+  cleanly from the lock on Windows.
 - File pruning by event time could hide a higher revision stored in another
   month's file, letting a superseded revision count again (point-in-time
   bug). Revision visibility now scans all snapshot files; oracle fixtures now
